@@ -1,48 +1,54 @@
 <!DOCTYPE html>
-<html lang="ta" data-show="ta"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Said vs Signed</title><style>
-*{box-sizing:border-box}body{margin:0;background:#f6f5f1;color:#1d1d1b;font:20px/1.5 "Noto Sans Tamil","Nirmala UI",system-ui,sans-serif}
-main{max-width:620px;margin:auto;padding:16px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px}h1{font-size:1.3rem}h2{font-size:1.35rem;line-height:1.35;margin:.3rem 0 1rem}
-[data-show=ta] .en,[data-show=en] .ta,[hidden]{display:none!important}
-button,input{font:inherit;padding:12px 18px;border:1px solid #1d1d1b;border-radius:8px;background:#fff;color:inherit}button{cursor:pointer}button:disabled{opacity:.5}
-.main{background:#1d1d1b;color:#fff;width:100%;padding:18px;font-weight:600}.main.on{background:#9a3412}
-.link{display:block;text-align:center;text-decoration:none;border-radius:8px}
-.card{background:#fff;border:1px solid #d5d2c8;border-radius:8px;padding:18px;margin:14px 0}.read{font-size:1.7rem;font-weight:700;line-height:1.3;margin:.3rem 0 1rem}
-.row{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}.row>*{flex:1}.small{font-size:.85rem;color:#55534d}.error{color:#9a3412;font-weight:600}label{display:block}input{width:100%}
-</style></head><body><main>
-<div class="top"><h1><span class="ta">சொன்னதும் எழுதினதும்</span><span class="en" lang="en">Said vs Signed</span></h1>
-<button id="lang" type="button"><span class="ta">English</span><span class="en">தமிழ்</span></button></div>
+<html lang="ta" data-show="ta"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#17234d"><title>Said vs Signed</title>
+<link rel="preload" href="/fonts/mukta-malar-tamil-400-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/app.css"><script src="/lang.js"></script></head><body>
+<header class="bar"><div><a class="brand" href="/"><span class="ta" lang="ta">சொன்னதும் எழுதினதும்</span><span class="en" lang="en">Said vs Signed</span></a><div class="langs"><button type="button" data-lang="ta" lang="ta">தமிழ்</button><button type="button" data-lang="en" lang="en">English</button></div></div></header>
+<main class="wrap">
 
-<section id="try" class="card"><h2><span class="ta">முதல்ல ஒரு உதாரணம் பாருங்க</span><span class="en" lang="en">See an example first</span></h2>
-<p class="small"><span class="ta">சேமிச்சு வச்ச முடிவு. குறியீடு தேவையில்ல.</span><span class="en" lang="en">A saved result from our sample policy. No code needed.</span></p>
-<a id="sample" class="main link" href="/sample"><span class="ta">மாதிரியைப் பாருங்க</span><span class="en" lang="en">Try the sample</span></a></section>
-<section id="begin" class="card">
-<h2><span class="ta">உங்களுக்குச் சொன்னதையும் பாலிசியில இருக்கறதையும் ஒப்பிட்டுப் பாக்கலாம்</span><span class="en" lang="en">Compare what you were told with what the policy says</span></h2>
-<p class="small"><span class="ta">உங்க குரல் எழுத்தா மாத்த Sarvam-க்கு அனுப்பப்படும். அவங்க அதைக் கொஞ்ச காலம் வச்சிருக்கலாம். நாங்க சேமிக்க மாட்டோம். சொந்த விவரங்களைச் சொல்ல வேண்டாம்.</span><span class="en" lang="en">Your voice is sent to Sarvam to be turned into text. They may keep it for a limited time. We don't save it. Please don't say any personal details.</span></p>
-<form id="startForm"><label><span class="ta">அணுகல் குறியீடு</span><span class="en" lang="en">Access code</span><input id="code" type="password" autocomplete="off"></label>
-<div class="row"><button class="main"><span class="ta">தொடங்கு</span><span class="en" lang="en">Start</span></button></div></form></section>
+<div id="home">
+<section id="try" class="hero">
+<h1><span class="ta" lang="ta">ஏஜென்ட் சொன்னதும் பாலிசியில இருக்கறதும் ஒண்ணா?</span><span class="en" lang="en">Does the policy say what the agent told you?</span></h1>
+<p><span class="ta" lang="ta">உங்களுக்கு ஞாபகம் இருக்கறதைச் சொல்லுங்க. பாலிசியைப் போட்டோ எடுங்க. எங்க வித்தியாசம்னு காட்டறோம்.</span><span class="en" lang="en">Say what you remember. Photograph the policy. See where they differ, while there is still time to cancel.</span></p>
+<div class="duo"><div class="said-box"><p class="who"><span class="ta" lang="ta">சொன்னது</span><span class="en" lang="en">Said</span></p><p class="num"><span class="ta" lang="ta">ஒரே தடவை ₹50,000</span><span class="en" lang="en">₹50,000 once</span></p></div>
+<div class="signed-box"><p class="who"><span class="ta" lang="ta">கையெழுத்து போட்டது</span><span class="en" lang="en">Signed</span></p><p class="num"><span class="ta" lang="ta">வருஷத்துக்கு ₹50,000, 10 வருஷம்</span><span class="en" lang="en">₹50,000 a year for 10 years</span></p></div></div>
+<a id="sample" class="btn go" href="/sample"><span class="ta" lang="ta">மாதிரியைப் பாருங்க</span><span class="en" lang="en">Try the sample</span></a>
+<p class="soft small" style="margin-top:10px"><span class="ta" lang="ta">கற்பனை பாலிசியோட சேமிச்சு வச்ச முடிவு. குறியீடு வேண்டாம்.</span><span class="en" lang="en">A saved result from an invented policy. No code needed.</span></p>
+</section>
+<section id="begin" class="live">
+<h2><span class="ta" lang="ta">நீங்களே பேசிப் பாருங்க</span><span class="en" lang="en">Try it with your own voice</span></h2>
+<p class="soft small"><span class="ta" lang="ta">உங்க குரல் எழுத்தா மாத்த Sarvam-க்கு அனுப்பப்படும். அவங்க அதைக் கொஞ்ச காலம் வச்சிருக்கலாம். நாங்க சேமிக்க மாட்டோம். சொந்த விவரங்களைச் சொல்ல வேண்டாம்.</span><span class="en" lang="en">Your voice is sent to Sarvam to be turned into text. They may keep it for a limited time. We don't save it. Please don't say any personal details.</span></p>
+<form id="startForm"><label><span class="ta" lang="ta">அணுகல் குறியீடு</span><span class="en" lang="en">Access code</span><input id="code" type="password" autocomplete="off"></label>
+<button class="btn"><span class="ta" lang="ta">தொடங்கு</span><span class="en" lang="en">Start</span></button></form></section>
+</div>
 
-<section id="talk" class="card" hidden aria-live="polite">
-<p id="title" class="small"></p><h2 id="question"></h2><p id="read" class="read"></p>
-<div id="confirm" class="row"><button data-reply="yes" class="main"><span class="ta">ஆமா, சரி</span><span class="en" lang="en">Yes, that's right</span></button><button data-reply="no"><span class="ta">இல்ல, மறுபடி சொல்றேன்</span><span class="en" lang="en">No, I'll say it again</span></button></div>
-<div id="ask"><button id="mic" type="button" class="main"></button>
-<div class="row"><button id="forgot" data-reply="forgot"><span class="ta">ஞாபகம் இல்ல</span><span class="en" lang="en">I don't remember</span></button></div>
-<form id="typeForm" class="row"><label><span class="small"><span class="ta">இல்லன்னா டைப் பண்ணுங்க</span><span class="en" lang="en">Or type it</span></span><input id="text" maxlength="500" autocomplete="off"></label><button style="align-self:end;flex:0"><span class="ta">சரி</span><span class="en" lang="en">OK</span></button></form></div>
-<p id="heard" class="small"></p></section>
+<section id="talk" class="ask" hidden>
+<div id="steps" class="steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+<p id="title" class="soft"></p><h1 id="question" aria-live="polite"></h1>
+<div id="confirm"><div id="confirmBox" class="said-box"><p class="who"><span class="ta" lang="ta">உங்களுக்குச் சொன்னது</span><span class="en" lang="en">What you were told</span></p><p id="read" class="read"></p></div>
+<button data-reply="yes" class="btn go"><span class="ta" lang="ta">ஆமா, சரி</span><span class="en" lang="en">Yes, that's right</span></button><button data-reply="no" class="btn"><span class="ta" lang="ta">இல்ல, மறுபடி சொல்றேன்</span><span class="en" lang="en">No, I'll say it again</span></button></div>
+<div id="ask"><p id="hint" class="hint soft"></p>
+<div class="mic"><button id="mic" type="button" aria-labelledby="micText"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><g id="icoMic"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></g><rect id="icoStop" x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg></button><p id="micText" aria-live="polite"></p></div>
+<div class="alts"><button id="forgot" type="button" class="quiet" data-reply="forgot"><span class="ta" lang="ta">ஞாபகம் இல்ல</span><span class="en" lang="en">I don't remember</span></button><button id="showType" type="button" class="quiet"><span class="ta" lang="ta">டைப் பண்றேன்</span><span class="en" lang="en">Type instead</span></button></div>
+<form id="typeForm" hidden><label for="text"><span class="ta" lang="ta">இங்க எழுதுங்க</span><span class="en" lang="en">Write it here</span></label><input id="text" maxlength="500" autocomplete="off"><button class="btn go"><span class="ta" lang="ta">சரி</span><span class="en" lang="en">OK</span></button></form></div>
+<p id="heard" class="soft small"></p></section>
 
-<section id="paper" class="card" hidden>
-<h2><span class="ta">இப்போ பாலிசி பக்கங்களைப் போட்டோ எடுங்க</span><span class="en" lang="en">Now photograph the policy pages</span></h2>
-<p><span class="ta">முதல் பக்கம், தொகைகள் இருக்கற பட்டியல் பக்கம், பலன்கள் பக்கம். மொத்தம் 5 பக்கம் வரை.</span><span class="en" lang="en">The first page, the schedule page with the amounts, and the benefits page. Up to 5 pages.</span></p>
-<p class="small"><span class="ta">இருட்டான மேசையில வச்சு, நாலு மூலையும் தெரியற மாதிரி எடுங்க. இப்போதைக்கு எங்க மாதிரி பாலிசி மட்டும்தான், உங்க சொந்த பாலிசி வேண்டாம். போட்டோ Sarvam-க்கு அனுப்பப்படும்; அவங்க கொஞ்ச காலம் வச்சிருக்கலாம்.</span><span class="en" lang="en">Lay the page on a dark table with all four corners showing. Use our printed sample policies only, not your own policy. Photos are sent to Sarvam, who may keep them for a limited time.</span></p>
+<section id="paper" class="ask" hidden>
+<div class="steps" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i></div>
+<h1><span class="ta" lang="ta">இப்போ பாலிசியைப் போட்டோ எடுங்க</span><span class="en" lang="en">Now photograph the policy</span></h1>
+<div class="photo-tip"><svg viewBox="0 0 86 104" aria-hidden="true"><rect width="86" height="104" rx="8" fill="#17234d"/><rect x="18" y="16" width="50" height="72" fill="#fff"/><path d="M25 28h36M25 37h36M25 46h26M25 60h36M25 69h36" stroke="#9aa6cb" stroke-width="3"/><path d="M10 20V8h12M64 8h12v12M76 84v12H64M22 96H10V84" fill="none" stroke="#ffc94d" stroke-width="4"/></svg>
+<p><span class="ta" lang="ta">இருட்டான மேசையில நேரா வைங்க. நாலு மூலையும் தெரியணும்.</span><span class="en" lang="en">Lay the page upright on a dark table. All four corners must show.</span></p></div>
+<p class="soft small"><span class="ta" lang="ta">முதல் பக்கம், தொகைகள் பக்கம், பலன்கள் பக்கம் எடுங்க. எங்க மாதிரி பாலிசி மட்டும், உங்க சொந்த பாலிசி வேண்டாம். போட்டோ Sarvam-க்கு அனுப்பப்படும்; அவங்க கொஞ்ச காலம் வச்சிருக்கலாம்.</span><span class="en" lang="en">Take the first page, the page with the amounts, and the benefits page. Use our printed samples only, not your own policy. Photos are sent to Sarvam, who may keep them for a limited time.</span></p>
+<div id="pages" class="got"></div>
 <input id="file" type="file" accept="image/*" capture="environment" hidden>
-<button id="photo" type="button" class="main"></button>
-<p id="pages"></p>
-<div id="cover" hidden><p><span class="ta">ஆயுள் காப்பீட்டுத் தொகை ஒரே இடத்துல தான் கிடைச்சுது. உங்க பக்கத்துல இப்படித்தான் இருக்கா?</span><span class="en" lang="en">We found the life cover in one place only. Is this what your page says?</span></p><img id="coverImg" alt="" style="width:100%"><p id="coverText" lang="en"></p>
-<div class="row"><button id="coverYes"><span class="ta">ஆமா</span><span class="en" lang="en">Yes</span></button><button id="coverNo"><span class="ta">இல்ல</span><span class="en" lang="en">No</span></button></div></div>
-<div class="row"><button id="useSample" type="button"><span class="ta">போட்டோ இல்லாம மாதிரி பாலிசியைப் பயன்படுத்து</span><span class="en" lang="en">Use the sample policy without photos</span></button></div>
-<label style="margin-top:18px"><span class="ta">பாலிசி உங்களுக்கு வந்த தேதி</span><span class="en" lang="en">The date the policy reached you</span><input id="date" type="date"></label>
-<div class="row"><button id="show" class="main" disabled><span class="ta">முடிவைப் பாருங்க</span><span class="en" lang="en">See the results</span></button></div></section>
+<button id="photo" type="button" class="btn go"></button>
+<div style="text-align:center"><button id="useSample" type="button" class="quiet"><span class="ta" lang="ta">போட்டோ இல்லாம மாதிரி பாலிசியைப் பயன்படுத்து</span><span class="en" lang="en">Use the sample policy without photos</span></button></div>
+<div id="cover" class="part" hidden><h2><span class="ta" lang="ta">உங்க பக்கத்துல இப்படித்தான் இருக்கா?</span><span class="en" lang="en">Is this what your page says?</span></h2><p class="soft small"><span class="ta" lang="ta">ஆயுள் காப்பீட்டுத் தொகை ஒரே இடத்துல தான் கிடைச்சுது.</span><span class="en" lang="en">We found the life cover in one place only.</span></p><img id="coverImg" alt=""><p id="coverText" lang="en"></p>
+<div class="two-btn"><button id="coverYes" type="button" class="btn"><span class="ta" lang="ta">ஆமா</span><span class="en" lang="en">Yes</span></button><button id="coverNo" type="button" class="btn"><span class="ta" lang="ta">இல்ல</span><span class="en" lang="en">No</span></button></div></div>
+<div class="part"><h2><span class="ta" lang="ta">பாலிசி உங்களுக்கு எப்போ வந்துச்சு?</span><span class="en" lang="en">When did the policy reach you?</span></h2>
+<label for="date" class="soft small"><span class="ta" lang="ta">ரத்து பண்ண எவ்வளவு நாள் இருக்குன்னு இதை வச்சுதான் சொல்வோம்.</span><span class="en" lang="en">We use this to work out the days left to cancel.</span></label><input id="date" type="date">
+<button id="show" type="button" class="btn go" disabled><span class="ta" lang="ta">முடிவைப் பாருங்க</span><span class="en" lang="en">See the results</span></button></div></section>
 <p id="error" class="error" role="alert"></p>
 </main><script>
+
 const $ = (id) => document.getElementById(id), root = document.documentElement;
 const two = (el, pair) => { el.replaceChildren(...["ta", "en"].map((l, i) => { const s = document.createElement("span"); s.className = s.lang = l; s.textContent = pair[i]; return s; })); };
 const ERR = {
@@ -56,20 +62,25 @@ const ERR = {
   too_many_photos: ["போட்டோ வரம்பு முடிஞ்சுது.", "You've used all the photos for this session."], too_many_pages: ["5 பக்கம் போதும்.", "Five pages is the limit."],
   other: ["ஏதோ தவறு நடந்துது. மறுபடி முயற்சி பண்ணுங்க.", "Something went wrong. Please try again."] };
 const MIC = { ready: ["பேச இங்க அழுத்துங்க", "Press to speak"], on: ["பேசி முடிச்சதும் அழுத்துங்க", "Press when you finish"], wait: ["கேட்டுட்டு இருக்கோம்…", "Listening to what you said…"] };
-const PHOTO = { ready: ["ஒரு பக்கத்தைப் போட்டோ எடு", "Photograph a page"], wait: ["படிக்கிறோம்… ஒரு நிமிஷம் வரை ஆகலாம்", "Reading the page… this can take up to a minute"] };
+const PHOTO = { ready: ["ஒரு பக்கத்தைப் போட்டோ எடு", "Photograph a page"], again: ["மறுபடி எடுக்கறேன்", "Take it again"], more: ["அடுத்த பக்கம்", "Photograph another page"], wait: ["படிக்கிறோம்… ஒரு நிமிஷம் வரை ஆகலாம்", "Reading the page… this can take up to a minute"] };
 const RETAKE = {
   page_not_found: ["பக்கத்தோட ஓரங்கள் தெரியல. இருட்டான மேசையில வச்சு மறுபடி எடுங்க.", "We can't see the edges of the page. Put it on a darker surface and take it again."], page_not_whole: ["பக்கம் முழுசா தெரியல. நாலு மூலையும் நிழல் இல்லாம தெரியணும்.", "The whole page isn't clear. All four corners must show, with no shadow."],
   page_sideways: ["பக்கம் படுத்த மாதிரி இருக்கு. நேரா வச்சு எடுங்க.", "The page is sideways. Turn it upright and take it again."], too_far: ["ரொம்ப தூரமா இருக்கு. கிட்ட வந்து எடுங்க.", "Too far away. Move closer."],
   blurred: ["மங்கலா இருக்கு. அசையாம எடுங்க.", "The photo is blurred. Hold still and take it again."], rows_unclear: ["எண்களைச் சரியா படிக்க முடியல. நேரா, நல்ல வெளிச்சத்துல எடுங்க.", "We couldn't read the numbers safely. Take it from straight above, in good light."],
   page_number_unclear: ["பக்க எண் தெரியல. மறுபடி எடுங்க.", "We couldn't read the page number. Please take it again."], not_our_sample: ["இது எங்க மாதிரி பாலிசி இல்ல. அதனால பயன்படுத்தல.", "This isn't one of our sample policies, so we didn't use it."], not_a_photo: ["இந்த ஃபைலைத் திறக்க முடியல.", "We couldn't open this file."] };
+const HINT = {
+  open: ["உதாரணம்: “ஒரே தடவை கட்டினா போதும், அஞ்சு வருஷம் கழிச்சு எடுக்கலாம்னு சொன்னாங்க.”", "For example: “They said I pay once and can take it out after five years.”"],
+  years: ["உதாரணம்: “பத்து வருஷம்” இல்ல “ஒரே தடவை”", "For example: “ten years” or “just once”"], premium: ["உதாரணம்: “வருஷத்துக்கு ஐம்பதாயிரம்”", "For example: “₹50,000 every year”"],
+  withdraw: ["உதாரணம்: “அஞ்சு வருஷம் கழிச்சு”", "For example: “after five years”"], guarantee: ["உதாரணம்: “ஆமா” இல்ல “கொஞ்சம் தான் கேரண்டி”", "For example: “yes” or “only some of it”"], cover: ["உதாரணம்: “ஆறு லட்சம்”", "For example: “six lakh”"] };
+const ORDER = ["years", "premium", "withdraw", "guarantee", "cover"];
 let run = null, promise = null, recorder = null, timer = null;
 
 const fail = (d) => two($("error"), (d?.error === "retake" ? RETAKE[d.reason] : ERR[d?.error ?? d]) ?? ERR.other);
 async function call(path, body, type = "application/json") {
-  $("error").replaceChildren();
-  const slow = path === "/api/start" && setTimeout(() => { $("error").dataset.waiting = "1"; two($("error"), ["ஆப் எழுந்துக்குது. ஒரு நிமிஷம் ஆகலாம்…", "The app is waking up. This can take a minute…"]); }, 3000);
+  $("error").replaceChildren(); $("error").classList.remove("wait");
+  const slow = path === "/api/start" && setTimeout(() => { $("error").dataset.waiting = "1"; $("error").classList.add("wait"); two($("error"), ["ஆப் எழுந்துக்குது. ஒரு நிமிஷம் ஆகலாம்…", "The app is waking up. This can take a minute…"]); }, 3000);
   const r = await fetch(path, { method: "POST", headers: { "content-type": type, ...(run && { "x-run": run }) }, body: type === "application/json" ? JSON.stringify(body ?? {}) : body }).catch(() => null);
-  clearTimeout(slow); if ($("error").dataset.waiting) { delete $("error").dataset.waiting; $("error").replaceChildren(); }
+  clearTimeout(slow); if ($("error").dataset.waiting) { delete $("error").dataset.waiting; $("error").classList.remove("wait"); $("error").replaceChildren(); }
   if (!r?.ok) {
     const d = r ? await r.json().catch(() => "offline") : "offline"; // not our own reply: the app is asleep or restarting
     if (d.error === "session_lost" || d.error === "run_ended") startAgain();
@@ -79,7 +90,7 @@ async function call(path, body, type = "application/json") {
 }
 function startAgain() {
   run = promise = null;
-  $("try").hidden = $("begin").hidden = false; $("talk").hidden = $("paper").hidden = true;
+  $("home").hidden = false; $("talk").hidden = $("paper").hidden = true;
   $("pages").replaceChildren(); $("cover").hidden = true; $("show").disabled = true; $("date").value = "";
 }
 async function step(path, body, type) {
@@ -92,40 +103,72 @@ async function step(path, body, type) {
 }
 function draw(n, heard) {
   promise = n.promise ?? null;
-  $("begin").hidden = $("try").hidden = true; $("talk").hidden = n.kind === "done"; $("paper").hidden = n.kind !== "done";
+  $("home").hidden = true; $("talk").hidden = n.kind === "done"; $("paper").hidden = n.kind !== "done";
+  scrollTo(0, 0);
   if (n.kind === "done") return two($("photo"), PHOTO.ready);
+  const at = ORDER.indexOf(promise);
+  [...$("steps").children].forEach((s, i) => { s.className = i < at ? "done" : i === at ? "now" : ""; });
   const c = n.kind === "confirm";
-  if (n.title) two($("title"), n.title); else $("title").replaceChildren();
+  if (n.title) two($("title"), [`${at + 1} / 5 · ${n.title[0]}`, `${at + 1} of 5 · ${n.title[1]}`]); else $("title").replaceChildren();
+  two($("hint"), HINT[promise ?? "open"]);
   two($("question"), c ? ["இது சரியா?", "Is this what you were told?"] : n.question);
   if (c) two($("read"), n.readBack); else $("read").replaceChildren();
   $("confirm").hidden = !c; $("ask").hidden = c; $("forgot").hidden = !promise;
   if (heard) two($("heard"), [`நாங்க கேட்டது: “${heard}”`, `We heard: “${heard}”`]); else $("heard").replaceChildren();
   mic("ready");
 }
-function mic(state) { two($("mic"), MIC[state]); $("mic").classList.toggle("on", state === "on"); $("mic").disabled = state === "wait"; }
+function mic(state) {
+  two($("micText"), MIC[state]);
+  $("mic").classList.toggle("on", state === "on"); $("mic").disabled = state === "wait";
+  $("icoMic").style.display = state === "on" ? "none" : ""; $("icoStop").style.display = state === "on" ? "" : "none";
+  $("mic").style.setProperty("--level", 0);
+}
+/** The ring follows her voice, so she can see that she is being heard. Returns a function that stops it. */
+function showLevel(stream) {
+  let ctx, live = true;
+  try {
+    ctx = new AudioContext();
+    const ear = ctx.createAnalyser(), wave = new Uint8Array(ear.fftSize = 512), t0 = Date.now();
+    ctx.createMediaStreamSource(stream).connect(ear);
+    const tick = () => {
+      if (!live) return;
+      ear.getByteTimeDomainData(wave);
+      const loud = Math.sqrt(wave.reduce((s, v) => s + (v - 128) ** 2, 0) / wave.length) / 40;
+      $("mic").style.setProperty("--level", Math.min(1, loud).toFixed(2));
+      const left = 28 - Math.floor((Date.now() - t0) / 1000);
+      if (left <= 8) two($("micText"), [`இன்னும் ${Math.max(0, left)} நொடி`, `${Math.max(0, left)} seconds left`]);
+      requestAnimationFrame(tick);
+    };
+    tick();
+  } catch { /* only decoration */ }
+  return () => { live = false; ctx?.close().catch(() => {}); };
+}
 
 $("mic").onclick = async () => {
   if (recorder?.state === "recording") return recorder.stop();
   let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, noiseSuppression: true } }); } catch { return fail("mic"); }
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, noiseSuppression: true } }); } catch { $("typeForm").hidden = false; return fail("mic"); }
   const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"].find((t) => MediaRecorder.isTypeSupported(t));
   const parts = [];
   recorder = new MediaRecorder(stream, type ? { mimeType: type } : {});
   recorder.ondataavailable = (e) => parts.push(e.data);
   recorder.onstop = async () => {
-    clearTimeout(timer); stream.getTracks().forEach((t) => t.stop()); mic("wait");
+    clearTimeout(timer); quietLevel(); stream.getTracks().forEach((t) => t.stop()); mic("wait");
     const kind = recorder.mimeType;
     if (!(await step("/api/speak", new Blob(parts, { type: kind }), kind))) mic("ready");
   };
-  recorder.start(); mic("on");
+  recorder.start(); mic("on"); $("error").replaceChildren();
+  const quietLevel = showLevel(stream);
   timer = setTimeout(() => recorder.state === "recording" && recorder.stop(), 28000); // Sarvam's limit is 30 seconds
 };
 $("startForm").onsubmit = (e) => { e.preventDefault(); step("/api/start", { code: $("code").value }); };
 $("typeForm").onsubmit = async (e) => { e.preventDefault(); const text = $("text").value.trim(); if (text && await step("/api/type", { text })) $("text").value = ""; };
 document.querySelectorAll("[data-reply]").forEach((b) => { b.onclick = () => step("/api/answer", { promise, reply: b.dataset.reply }); });
-$("lang").onclick = () => { root.dataset.show = root.lang = root.dataset.show === "ta" ? "en" : "ta"; };
+$("showType").onclick = () => { $("typeForm").hidden = !$("typeForm").hidden; if (!$("typeForm").hidden) $("text").focus(); };
 function paper(d) {
-  two($("pages"), d.sample ? ["மாதிரி பாலிசி பயன்படுத்தறோம்.", "Using the sample policy."] : d.pages.length ? [`படிச்ச பக்கங்கள்: ${d.pages.join(", ")}`, `Pages read: ${d.pages.join(", ")}`] : ["", ""]);
+  const chips = d.sample ? [["மாதிரி பாலிசி", "Sample policy"]] : d.pages.map((p) => [`பக்கம் ${p} ✓`, `Page ${p} ✓`]);
+  $("pages").replaceChildren(...chips.map((c) => { const s = document.createElement("span"); s.className = "chip"; two(s, c); return s; }));
+  two($("photo"), d.pages.length && !d.sample ? PHOTO.more : PHOTO.ready);
   $("cover").hidden = !d.checkCover;
   if (d.checkCover) { $("coverText").textContent = d.checkCover.text; $("coverImg").hidden = !d.checkCover.crop; if (d.checkCover.crop) $("coverImg").src = d.checkCover.crop; }
   $("show").disabled = !d.pages.length;
@@ -135,8 +178,8 @@ $("photo").onclick = () => $("file").click();
 $("file").onchange = async () => {
   const f = $("file").files[0]; if (!f) return;
   $("photo").disabled = true; two($("photo"), PHOTO.wait);
-  await paperStep("/api/photo", f, "application/octet-stream");
-  $("photo").disabled = false; two($("photo"), PHOTO.ready); $("file").value = "";
+  if (!(await paperStep("/api/photo", f, "application/octet-stream"))) two($("photo"), PHOTO.again);
+  $("photo").disabled = false; $("file").value = "";
 };
 $("useSample").onclick = () => paperStep("/api/sample");
 $("coverYes").onclick = async () => { if (await paperStep("/api/cover", { yes: true })) $("cover").hidden = true; };

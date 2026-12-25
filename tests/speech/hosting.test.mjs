@@ -41,3 +41,19 @@ test("render.yaml holds no secret values", () => {
   const y = readFileSync(new URL("../../render.yaml", import.meta.url), "utf8");
   for (const k of ["SARVAM_API_KEY", "ACCESS_CODE", "DAILY_RUNS"]) assert.match(y, new RegExp(`key: ${k}\\s+sync: false`));
 });
+
+test("the page's own style, script and fonts are served, and nothing else in the folder", async () => {
+  const { makeServer } = await import("../../src/server.mjs");
+  const s = makeServer({ code: "" });
+  await new Promise((r) => s.listen(0, "127.0.0.1", r));
+  const get = (p) => fetch(`http://127.0.0.1:${s.address().port}${p}`);
+  try {
+    for (const page of ["/", "/sample"]) {
+      const html = await (await get(page)).text();
+      for (const [, link] of html.matchAll(/(?:href|src)="(\/[^"]+\.(?:css|js|woff2))"/g)) assert.equal((await get(link)).status, 200, link);
+    }
+    const css = await (await get("/app.css")).text();
+    for (const [, link] of css.matchAll(/url\((\/[^)]+)\)/g)) assert.equal((await get(link)).status, 200, link);
+    for (const p of ["/fonts/", "/fonts/LICENSE.txt", "/fonts/..%2f..%2fpackage.json", "/index.html"]) assert.equal((await get(p)).status, 404, p);
+  } finally { s.closeAllConnections(); s.close(); }
+});

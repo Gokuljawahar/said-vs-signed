@@ -1,6 +1,6 @@
 // The web server. The Sarvam key is read here and never sent to the browser.
 import { createServer } from "node:http";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { MAX_AUDIO_BYTES, SpeechError, speechToText } from "./speech-to-text.mjs";
@@ -16,6 +16,10 @@ import { savedExample } from "./saved-example.mjs";
 import { samplePolicy } from "./sample-policy.mjs";
 
 const PAGE = readFileSync(new URL("../public/index.html", import.meta.url));
+// The only files anyone can fetch, listed at the start, so no address can reach anything else
+const open = (name, type) => [`GET /${name}`, { type, data: readFileSync(new URL(`../public/${name}`, import.meta.url)) }];
+const FILES = new Map([open("app.css", "text/css; charset=utf-8"), open("lang.js", "text/javascript; charset=utf-8"),
+  ...readdirSync(new URL("../public/fonts/", import.meta.url)).filter((f) => f.endsWith(".woff2")).map((f) => open(`fonts/${f}`, "font/woff2"))]);
 const RUN_MINUTES = 60, CLIPS_PER_RUN = 15, PAGES = 5, PHOTOS_PER_RUN = 10, MAX_PHOTO_BYTES = 15_000_000;
 // Changes at every restart, so a session from before it can be told apart from one that ran out of time
 const BOOT = randomUUID().slice(0, 8);
@@ -107,13 +111,14 @@ export function makeServer({ code = process.env.ACCESS_CODE, dailyRuns = runLimi
 
   return createServer(async (req, res) => {
     const send = (status, type, data) => res.writeHead(status, {
-      "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
+      "content-type": type, "cache-control": type === "font/woff2" ? "public, max-age=604800" : "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
     }).end(data);
     const reply = (status, data) => send(status, "application/json; charset=utf-8", JSON.stringify(data));
     try {
       const url = new URL(req.url, "http://localhost"), route = `${req.method} ${url.pathname}`;
       const run = () => find(req.headers["x-run"]);
       if (route === "GET /") send(200, "text/html; charset=utf-8", PAGE);
+      else if (FILES.has(route)) send(200, FILES.get(route).type, FILES.get(route).data);
       else if (route === "GET /sample") send(200, "text/html; charset=utf-8", savedExample());
       else if (route === "GET /health") reply(200, { ok: true });
       else if (route === "POST /api/start") reply(200, await start(req));
