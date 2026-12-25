@@ -16,22 +16,31 @@ The total is what the yearly payments add up to. It is not a saving or a refund.
 
 | Part | State |
 | --- | --- |
-| Understanding typed Tamil and English promises | Working |
+| Recording speech and turning it into text with Sarvam (`saaras:v4`) | Working; one real clip tested |
+| Understanding Tamil and English promises, and confirming each one | Working |
 | Quote checker, comparison, policy total, days-left calculation | Working |
 | Results screen | Working for the sample policies; no photo crops or days left on it yet |
 | Straightening and reading photos | Not written yet |
-| Recording speech, cancellation letter, read-aloud, hosting | Not written yet |
+| Cancellation letter, read-aloud, hosting | Not written yet |
 
-All the approved cases in [tests/comparison-cases.md](tests/comparison-cases.md) pass. These tests use typed sentences and the text of the sample policies, not recordings or photos.
+All the approved cases in [tests/comparison-cases.md](tests/comparison-cases.md) pass. These tests use typed sentences and the text of the sample policies, not recordings or photos. The app compares with sample policy 1 until photo reading is added.
 
 ## Run it
 
-Needs Node 22 or later. Neither command needs an API key.
+Needs Node 22 or later. The tests and the preview need no API key.
 
 ```
 npm test
 npm run preview
 ```
+
+To run the app, put `SARVAM_API_KEY=...` in a `.env` file, then:
+
+```
+npm start
+```
+
+Open http://localhost:3000. The key stays on the server. Without an `ACCESS_CODE` setting, only your own computer can open the app. `DAILY_RUNS` limits live runs (10 a day unless you change it).
 
 `npm run preview` writes the results screen for each sample to `preview/`. Open those files in a browser.
 

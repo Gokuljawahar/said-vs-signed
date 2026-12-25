@@ -11,7 +11,7 @@ export function costSummary(said, doc, { quotes = findQuotes(doc) } = {}) {
   const p = said.premium, y = said.years;
   const okPremium = p?.confirmed && !p.vague && !p.ask && !p.total && p.amount !== undefined && p.every;
   const okYears = y?.confirmed && !y.vague && !y.ask && (y.once || y.years !== undefined);
-  const thought = okPremium ? { amount: p.amount, every: p.every, years: okYears && !y.once ? y.years : null } : null;
+  const thought = okPremium ? { amount: p.amount, every: p.every, years: okYears && !y.once && p.every !== "once" ? y.years : null } : null;
 
   const prem = premiumFact(get), term = payingTerm(get), printed = get("total_premium");
   const paper = { amount: null, every: null, years: null, total: null, lines: [] };

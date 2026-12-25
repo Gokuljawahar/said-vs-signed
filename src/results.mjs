@@ -16,9 +16,9 @@ const pay = ({ amount, every, years }) => {
   return years ? [`${ta}, ${years} வருஷம்`, `${en} for ${years} ${years === 1 ? "year" : "years"}`] : [ta, en];
 };
 
-const TITLE = {
+export const TITLE = {
   years: ["எத்தனை வருஷம் கட்டணும்", "How many years to pay"], premium: ["எவ்வளவு, எப்போ கட்டணும்", "How much, and how often"],
-  withdraw: ["பணம் எப்போ கிடைக்கும்", "When the money can be taken out"], guarantee: ["வருமானத்துக்கு உத்தரவாதம் இருக்கா", "Whether returns are guaranteed"],
+  withdraw: ["பணம் எப்போ கிடைக்கும்", "When the money can be taken out"], guarantee: ["வருமானத்துக்கு கேரண்டி இருக்கா", "Whether returns are guaranteed"],
   cover: ["ஆயுள் காப்பீட்டுத் தொகை", "Life cover"],
 };
 const STATUS = {
@@ -26,7 +26,7 @@ const STATUS = {
   please_check: ["தயவுசெஞ்சு சரிபாருங்க", "Please check"], ask: ["இன்னும் கேட்கணும்", "We still need to ask you"], no_result: ["ஒப்பிடல", "Not compared"],
 };
 const NOTE = {
-  only_part_guaranteed: ["ஒரு பகுதிக்கு மட்டும்தான் உத்தரவாதம்.", "Only part of the amount is guaranteed."],
+  only_part_guaranteed: ["ஒரு பகுதிக்கு மட்டும்தான் கேரண்டி.", "Only part of the amount is guaranteed."],
   confirm_against_photo: ["இந்தத் தொகை ஒரே இடத்துல தான் இருக்கு. உங்க பக்கத்தோட சரிபாருங்க.", "We found this amount in one place only. Please check it against your page."],
   pages_disagree: ["பாலிசியில ரெண்டு இடத்துல வேற வேற மாதிரி இருக்கு.", "Two places in the policy don't agree."],
   page_unreliable: ["இந்தப் பக்கம் தெளிவா படிக்க முடியல. மறுபடி போட்டோ எடுங்க.", "We couldn't read this page clearly. Please take the photo again."],
@@ -36,7 +36,7 @@ const NOTE = {
   which_amount: ["எவ்வளவு தொகைன்னு சொன்னாங்க?", "Which amount were you told?"],
 };
 
-function saidText(p, s) {
+export function saidText(p, s) {
   if (!s || s.ask) return ["இன்னும் சொல்லல", "Not answered yet"];
   if (s.forgot) return ["ஞாபகம் இல்ல", "You don't remember"];
   if (s.vague) return ["சரியான எண் இல்ல", "Not an exact number"];
@@ -48,7 +48,7 @@ function saidText(p, s) {
     if (s.year) return [`${s.year}-ல`, `In ${s.year}`];
     return s.afterYears ? [`${s.afterYears} வருஷம் கழிச்சு`, `After ${s.afterYears} years`] : ["இன்னும் சொல்லல", "Not answered yet"];
   }
-  if (p === "guarantee") return { full: ["முழுத் தொகைக்கும் உத்தரவாதம்", "The full amount is guaranteed"], part: ["ஒரு பகுதிக்கு உத்தரவாதம்", "Some of it is guaranteed"], none: ["உத்தரவாதம் இல்ல", "Not guaranteed"], double: ["டபுள் ஆகும்", "It will double"] }[s.claim];
+  if (p === "guarantee") return { full: ["முழுத் தொகைக்கும் கேரண்டி", "The full amount is guaranteed"], part: ["ஒரு பகுதிக்கு கேரண்டி", "Some of it is guaranteed"], none: ["கேரண்டி இல்ல", "Not guaranteed"], double: ["டபுள் ஆகும்", "It will double"] }[s.claim];
   return s.amount ? [rupees(s.amount), rupees(s.amount)] : ["இன்னும் சொல்லல", "Not answered yet"];
 }
 

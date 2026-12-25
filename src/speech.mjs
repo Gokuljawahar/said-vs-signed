@@ -12,7 +12,7 @@ const NOT = word("இல்ல|இல்லை|வேண்டாம்|வே�
 const TOTAL = word("மொத்தம்|மொத்தமா|மொத்தமாக|in total|total|altogether");
 const DEDUCT = /பிடித்த|பிடிச்சு|பிடிப்பா|deduct|penalty|charge/iu;
 const YEAR = /^(வருஷ|வருட|ஆண்டு|years?$)/;
-const MONTH = /^(மாச|மாத|months?$)/;
+const MONTH = /^(மாச|மாத(?!ிரி)|months?$)/;
 const AFTER = /^(கழிச்சு|கழித்து|அப்புறம்|அப்பறம்|பிறகு|பின்னாடி)/;
 const EVERY = { month: 1, year: 12 };
 

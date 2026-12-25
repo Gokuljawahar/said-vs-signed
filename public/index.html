@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ta" data-show="ta"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Said vs Signed</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5f1;color:#1d1d1b;font:20px/1.5 "Noto Sans Tamil","Nirmala UI",system-ui,sans-serif}
+main{max-width:620px;margin:auto;padding:16px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px}h1{font-size:1.3rem}h2{font-size:1.35rem;line-height:1.35;margin:.3rem 0 1rem}
+[data-show=ta] .en,[data-show=en] .ta,[hidden]{display:none!important}
+button,input{font:inherit;padding:12px 18px;border:1px solid #1d1d1b;border-radius:8px;background:#fff;color:inherit}button{cursor:pointer}button:disabled{opacity:.5}
+.main{background:#1d1d1b;color:#fff;width:100%;padding:18px;font-weight:600}.main.on{background:#9a3412}
+.card{background:#fff;border:1px solid #d5d2c8;border-radius:8px;padding:18px;margin:14px 0}.read{font-size:1.7rem;font-weight:700;line-height:1.3;margin:.3rem 0 1rem}
+.row{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}.row>*{flex:1}.small{font-size:.85rem;color:#55534d}.error{color:#9a3412;font-weight:600}label{display:block}input{width:100%}
+</style></head><body><main>
+<div class="top"><h1><span class="ta">சொன்னதும் எழுதினதும்</span><span class="en" lang="en">Said vs Signed</span></h1>
+<button id="lang" type="button"><span class="ta">English</span><span class="en">தமிழ்</span></button></div>
+
+<section id="begin" class="card">
+<h2><span class="ta">உங்களுக்குச் சொன்னதையும் பாலிசியில இருக்கறதையும் ஒப்பிட்டுப் பாக்கலாம்</span><span class="en" lang="en">Compare what you were told with what the policy says</span></h2>
+<p class="small"><span class="ta">உங்க குரல் எழுத்தா மாத்த Sarvam-க்கு அனுப்பப்படும். அவங்க அதைக் கொஞ்ச காலம் வச்சிருக்கலாம். நாங்க சேமிக்க மாட்டோம். சொந்த விவரங்களைச் சொல்ல வேண்டாம்.</span><span class="en" lang="en">Your voice is sent to Sarvam to be turned into text. They may keep it for a limited time. We don't save it. Please don't say any personal details.</span></p>
+<form id="startForm"><label><span class="ta">அணுகல் குறியீடு</span><span class="en" lang="en">Access code</span><input id="code" type="password" autocomplete="off"></label>
+<div class="row"><button class="main"><span class="ta">தொடங்கு</span><span class="en" lang="en">Start</span></button></div></form></section>
+
+<section id="talk" class="card" hidden aria-live="polite">
+<p id="title" class="small"></p><h2 id="question"></h2><p id="read" class="read"></p>
+<div id="confirm" class="row"><button data-reply="yes" class="main"><span class="ta">ஆமா, சரி</span><span class="en" lang="en">Yes, that's right</span></button><button data-reply="no"><span class="ta">இல்ல, மறுபடி சொல்றேன்</span><span class="en" lang="en">No, I'll say it again</span></button></div>
+<div id="ask"><button id="mic" type="button" class="main"></button>
+<div class="row"><button id="forgot" data-reply="forgot"><span class="ta">ஞாபகம் இல்ல</span><span class="en" lang="en">I don't remember</span></button></div>
+<form id="typeForm" class="row"><label><span class="small"><span class="ta">இல்லன்னா டைப் பண்ணுங்க</span><span class="en" lang="en">Or type it</span></span><input id="text" maxlength="500" autocomplete="off"></label><button style="align-self:end;flex:0"><span class="ta">சரி</span><span class="en" lang="en">OK</span></button></form></div>
+<p id="heard" class="small"></p></section>
+
+<section id="done" class="card" hidden><h2><span class="ta">நன்றி. நீங்க சொன்னது எல்லாம் பதிவாயிடுச்சு.</span><span class="en" lang="en">Thank you. We have everything you remember.</span></h2>
+<p class="small"><span class="ta">இப்போதைக்கு இது எங்க மாதிரி பாலிசியோட ஒப்பிடும், உங்க பாலிசியோட இல்ல.</span><span class="en" lang="en">For now this compares with our sample policy, not with your own.</span></p>
+<button id="show" class="main"><span class="ta">முடிவைப் பாருங்க</span><span class="en" lang="en">See the results</span></button></section>
+<p id="error" class="error" role="alert"></p>
+</main><script>
+const $ = (id) => document.getElementById(id), root = document.documentElement;
+const two = (el, pair) => { el.replaceChildren(...["ta", "en"].map((l, i) => { const s = document.createElement("span"); s.className = s.lang = l; s.textContent = pair[i]; return s; })); };
+const ERR = {
+  wrong_code: ["குறியீடு சரியில்ல.", "That code isn't right."], daily_limit: ["இன்னைக்கு வரம்பு முடிஞ்சுது. நாளைக்கு முயற்சி பண்ணுங்க.", "Today's limit has been reached. Please try tomorrow."],
+  no_speech: ["எதுவும் கேக்கல. மறுபடி சொல்லுங்க.", "We didn't hear anything. Please say it again."], too_long: ["ரொம்ப நீளமா இருக்கு. சுருக்கமா சொல்லுங்க.", "That was too long. Please keep it short."],
+  run_ended: ["நேரம் முடிஞ்சுது. மறுபடி தொடங்குங்க.", "This session has ended. Please start again."], mic: ["மைக் வேலை செய்யல. கீழ டைப் பண்ணலாம்.", "The microphone isn't available. You can type below."],
+  too_many_clips: ["குரல் பதிவு வரம்பு முடிஞ்சுது. கீழ டைப் பண்ணலாம்.", "You've used all the recordings for this session. You can type below."],
+  other: ["ஏதோ தவறு நடந்துது. மறுபடி முயற்சி பண்ணுங்க.", "Something went wrong. Please try again."] };
+const MIC = { ready: ["பேச இங்க அழுத்துங்க", "Press to speak"], on: ["பேசி முடிச்சதும் அழுத்துங்க", "Press when you finish"], wait: ["கேட்டுட்டு இருக்கோம்…", "Listening to what you said…"] };
+let run = null, promise = null, recorder = null, timer = null;
+
+const fail = (code) => two($("error"), ERR[code] ?? ERR.other);
+async function call(path, body, type = "application/json") {
+  $("error").replaceChildren();
+  const r = await fetch(path, { method: "POST", headers: { "content-type": type, ...(run && { "x-run": run }) }, body: type === "application/json" ? JSON.stringify(body ?? {}) : body }).catch(() => null);
+  if (!r?.ok) { fail(r ? (await r.json().catch(() => ({}))).error : "other"); return null; }
+  return r;
+}
+async function step(path, body, type) {
+  const r = await call(path, body, type);
+  if (!r) return false;
+  const d = await r.json();
+  if (d.run) run = d.run;
+  draw(d.next, d.heard);
+  return true;
+}
+function draw(n, heard) {
+  promise = n.promise ?? null;
+  $("begin").hidden = true; $("talk").hidden = n.kind === "done"; $("done").hidden = n.kind !== "done";
+  if (n.kind === "done") return;
+  const c = n.kind === "confirm";
+  if (n.title) two($("title"), n.title); else $("title").replaceChildren();
+  two($("question"), c ? ["இது சரியா?", "Is this what you were told?"] : n.question);
+  if (c) two($("read"), n.readBack); else $("read").replaceChildren();
+  $("confirm").hidden = !c; $("ask").hidden = c; $("forgot").hidden = !promise;
+  if (heard) two($("heard"), [`நாங்க கேட்டது: “${heard}”`, `We heard: “${heard}”`]); else $("heard").replaceChildren();
+  mic("ready");
+}
+function mic(state) { two($("mic"), MIC[state]); $("mic").classList.toggle("on", state === "on"); $("mic").disabled = state === "wait"; }
+
+$("mic").onclick = async () => {
+  if (recorder?.state === "recording") return recorder.stop();
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, noiseSuppression: true } }); } catch { return fail("mic"); }
+  const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"].find((t) => MediaRecorder.isTypeSupported(t));
+  const parts = [];
+  recorder = new MediaRecorder(stream, type ? { mimeType: type } : {});
+  recorder.ondataavailable = (e) => parts.push(e.data);
+  recorder.onstop = async () => {
+    clearTimeout(timer); stream.getTracks().forEach((t) => t.stop()); mic("wait");
+    const kind = recorder.mimeType;
+    if (!(await step("/api/speak", new Blob(parts, { type: kind }), kind))) mic("ready");
+  };
+  recorder.start(); mic("on");
+  timer = setTimeout(() => recorder.state === "recording" && recorder.stop(), 28000); // Sarvam's limit is 30 seconds
+};
+$("startForm").onsubmit = (e) => { e.preventDefault(); step("/api/start", { code: $("code").value }); };
+$("typeForm").onsubmit = async (e) => { e.preventDefault(); const text = $("text").value.trim(); if (text && await step("/api/type", { text })) $("text").value = ""; };
+document.querySelectorAll("[data-reply]").forEach((b) => { b.onclick = () => step("/api/answer", { promise, reply: b.dataset.reply }); });
+$("lang").onclick = () => { root.dataset.show = root.lang = root.dataset.show === "ta" ? "en" : "ta"; };
+$("show").onclick = async () => { const r = await call("/api/results"); if (r) { const html = await r.text(); document.open(); document.write(html); document.close(); } };
+</script></body></html>
