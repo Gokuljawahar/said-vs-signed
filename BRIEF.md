@@ -2,7 +2,7 @@
 
 Entry for the Sarvam Year-End Hackathon. Online, December 25 to 30, 2026. Solo.
 Event page: https://luma.com/b6qvpfh5
-Planned track: Save More Money.
+Track: Save More Money. The money at stake must be obvious on the results screen.
 
 ## Deadline and judging
 
@@ -33,6 +33,7 @@ Your mother says, in Tamil, what the insurance agent promised. She photographs t
 3. She photographs the key policy pages and enters the date the policy arrived.
 4. Each promise gets one result: Matches, Different, or Not found in these pages.
 5. The screen shows "You remember being told" beside "The paper says", with the page and the exact line.
+   At the top, it shows what she thought she would pay beside what the policy says. Sample 1: ₹50,000 once beside ₹50,000 a year for 10 years, ₹5,00,000 in total.
 6. It shows the days left to cancel.
 7. If she chooses, it creates a letter. She reviews and sends it herself.
 
@@ -51,11 +52,13 @@ Your mother says, in Tamil, what the insurance agent promised. She photographs t
 4. **Keep read-aloud for the final results.** Cut in this order instead: visual polish, extra voices. The photo crop is never cut: it appears beside every result, so she can check the line against her own page. Generate the fixed questions once and reuse the audio.
 5. **Screens are in simple Tamil**, with an English switch for judges. The policy quote stays in its original English with a short Tamil explanation, labelled as an explanation. The letter is in English with a Tamil summary.
 6. **No batch API** for speech.
+7. **The policy total is worked out in plain code**, and only when the yearly premium and the paying term were both read correctly. Otherwise no total is shown. Never describe it as a guaranteed saving or refund.
+8. **No code from before December 25.** An organiser said existing projects aren't allowed, so the December 24 test scripts were removed and aren't reused. Photo straightening and reading are written fresh; only the lessons carry over.
 
 ## Hosting
 
 - Render's free plan, deployed from a GitHub repo. A basic version is live by December 26.
-- Keep the repo private until submission.
+- Keep the repo public: leaderboard points need it. Commit real progress every day. Never commit keys or personal data.
 - Never add a payment card or choose a paid plan. If Render asks for a card, stop and tell Gokul.
 - The API key goes only in Render's environment variables.
 - The free plan sleeps when idle, so show a clear loading state.
