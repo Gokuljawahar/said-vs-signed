@@ -3,11 +3,16 @@ import { digits } from "./numbers.mjs";
 import { readDate } from "./dates.mjs";
 
 export const tidy = (s) => s.normalize("NFC").replace(/\s+/g, " ").trim();
-const text = (html) => tidy(html.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, "")
+export const plain = (html) => tidy(html.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, "")
   .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&"));
+
+/** The table rows in a block, as lists of cell text. Empty if it isn't a table. */
+export const cellsOf = (html) => (/<table/i.test(html) ? [...html.matchAll(/<tr[^>]*>(.*?)<\/tr>/gis)] : [])
+  .map(([, row]) => [...row.matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/gis)].map((m) => plain(m[1])));
 
 /**
  * Pages of blocks ({ layout_tag, text }, tables as HTML) become pages of lines.
+ * A block may carry crop, or rows: [{ ok, crop }], from read-photo.mjs.
  * unreliable: set on a page whose table rows couldn't be separated safely.
  */
 export function readPages(pages) {
@@ -16,16 +21,17 @@ export function readPages(pages) {
     const page = printed ? +printed : `photo ${i + 1}`;
     const lines = [];
     for (const b of blocks) {
-      if (/<table/i.test(b.text)) {
-        for (const [, row] of b.text.matchAll(/<tr[^>]*>(.*?)<\/tr>/gis)) {
-          const cells = [...row.matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/gis)].map((m) => text(m[1]));
+      const rows = cellsOf(b.text);
+      if (rows.length) {
+        rows.forEach((cells, r) => {
+          const extra = { crop: b.rows?.[r]?.crop, doubtful: b.rows?.[r]?.ok === false };
           // Label and value pairs only. A three-column row is an illustration, so it has no single value.
-          if (cells.length === 2 || cells.length === 4) for (let c = 0; c < cells.length; c += 2) lines.push({ label: cells[c], value: cells[c + 1] });
-          else lines.push({ label: cells[0] ?? "", value: cells.slice(1).join(" | "), columns: true });
-        }
-      } else for (const s of text(b.text).split(/(?<=[.!?])\s+(?=\p{Lu})/u)) if (s) lines.push({ text: s });
+          if (cells.length === 2 || cells.length === 4) for (let c = 0; c < cells.length; c += 2) lines.push({ label: cells[c], value: cells[c + 1], ...extra });
+          else lines.push({ label: cells[0] ?? "", value: cells.slice(1).join(" | "), columns: true, ...extra });
+        });
+      } else for (const s of plain(b.text).split(/(?<=[.!?])\s+(?=\p{Lu})/u)) if (s) lines.push({ text: s, crop: b.crop });
     }
-    return { page, unreliable, lines: lines.map((l) => ({ ...l, ...typeOf(l), page, unreliable })) };
+    return { page, unreliable, lines: lines.map((l) => ({ ...l, ...typeOf(l), page, unreliable: unreliable || l.doubtful === true })) };
   });
 }
 

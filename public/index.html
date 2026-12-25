@@ -25,9 +25,18 @@ button,input{font:inherit;padding:12px 18px;border:1px solid #1d1d1b;border-radi
 <form id="typeForm" class="row"><label><span class="small"><span class="ta">இல்லன்னா டைப் பண்ணுங்க</span><span class="en" lang="en">Or type it</span></span><input id="text" maxlength="500" autocomplete="off"></label><button style="align-self:end;flex:0"><span class="ta">சரி</span><span class="en" lang="en">OK</span></button></form></div>
 <p id="heard" class="small"></p></section>
 
-<section id="done" class="card" hidden><h2><span class="ta">நன்றி. நீங்க சொன்னது எல்லாம் பதிவாயிடுச்சு.</span><span class="en" lang="en">Thank you. We have everything you remember.</span></h2>
-<p class="small"><span class="ta">இப்போதைக்கு இது எங்க மாதிரி பாலிசியோட ஒப்பிடும், உங்க பாலிசியோட இல்ல.</span><span class="en" lang="en">For now this compares with our sample policy, not with your own.</span></p>
-<button id="show" class="main"><span class="ta">முடிவைப் பாருங்க</span><span class="en" lang="en">See the results</span></button></section>
+<section id="paper" class="card" hidden>
+<h2><span class="ta">இப்போ பாலிசி பக்கங்களைப் போட்டோ எடுங்க</span><span class="en" lang="en">Now photograph the policy pages</span></h2>
+<p><span class="ta">முதல் பக்கம், தொகைகள் இருக்கற பட்டியல் பக்கம், பலன்கள் பக்கம். மொத்தம் 5 பக்கம் வரை.</span><span class="en" lang="en">The first page, the schedule page with the amounts, and the benefits page. Up to 5 pages.</span></p>
+<p class="small"><span class="ta">இருட்டான மேசையில வச்சு, நாலு மூலையும் தெரியற மாதிரி எடுங்க. இப்போதைக்கு எங்க மாதிரி பாலிசி மட்டும்தான், உங்க சொந்த பாலிசி வேண்டாம். போட்டோ Sarvam-க்கு அனுப்பப்படும்; அவங்க கொஞ்ச காலம் வச்சிருக்கலாம்.</span><span class="en" lang="en">Lay the page on a dark table with all four corners showing. Use our printed sample policies only, not your own policy. Photos are sent to Sarvam, who may keep them for a limited time.</span></p>
+<input id="file" type="file" accept="image/*" capture="environment" hidden>
+<button id="photo" type="button" class="main"></button>
+<p id="pages"></p>
+<div id="cover" hidden><p><span class="ta">ஆயுள் காப்பீட்டுத் தொகை ஒரே இடத்துல தான் கிடைச்சுது. உங்க பக்கத்துல இப்படித்தான் இருக்கா?</span><span class="en" lang="en">We found the life cover in one place only. Is this what your page says?</span></p><img id="coverImg" alt="" style="width:100%"><p id="coverText" lang="en"></p>
+<div class="row"><button id="coverYes"><span class="ta">ஆமா</span><span class="en" lang="en">Yes</span></button><button id="coverNo"><span class="ta">இல்ல</span><span class="en" lang="en">No</span></button></div></div>
+<div class="row"><button id="useSample" type="button"><span class="ta">போட்டோ இல்லாம மாதிரி பாலிசியைப் பயன்படுத்து</span><span class="en" lang="en">Use the sample policy without photos</span></button></div>
+<label style="margin-top:18px"><span class="ta">பாலிசி உங்களுக்கு வந்த தேதி</span><span class="en" lang="en">The date the policy reached you</span><input id="date" type="date"></label>
+<div class="row"><button id="show" class="main" disabled><span class="ta">முடிவைப் பாருங்க</span><span class="en" lang="en">See the results</span></button></div></section>
 <p id="error" class="error" role="alert"></p>
 </main><script>
 const $ = (id) => document.getElementById(id), root = document.documentElement;
@@ -37,15 +46,22 @@ const ERR = {
   no_speech: ["எதுவும் கேக்கல. மறுபடி சொல்லுங்க.", "We didn't hear anything. Please say it again."], too_long: ["ரொம்ப நீளமா இருக்கு. சுருக்கமா சொல்லுங்க.", "That was too long. Please keep it short."],
   run_ended: ["நேரம் முடிஞ்சுது. மறுபடி தொடங்குங்க.", "This session has ended. Please start again."], mic: ["மைக் வேலை செய்யல. கீழ டைப் பண்ணலாம்.", "The microphone isn't available. You can type below."],
   too_many_clips: ["குரல் பதிவு வரம்பு முடிஞ்சுது. கீழ டைப் பண்ணலாம்.", "You've used all the recordings for this session. You can type below."],
+  too_many_photos: ["போட்டோ வரம்பு முடிஞ்சுது.", "You've used all the photos for this session."], too_many_pages: ["5 பக்கம் போதும்.", "Five pages is the limit."],
   other: ["ஏதோ தவறு நடந்துது. மறுபடி முயற்சி பண்ணுங்க.", "Something went wrong. Please try again."] };
 const MIC = { ready: ["பேச இங்க அழுத்துங்க", "Press to speak"], on: ["பேசி முடிச்சதும் அழுத்துங்க", "Press when you finish"], wait: ["கேட்டுட்டு இருக்கோம்…", "Listening to what you said…"] };
+const PHOTO = { ready: ["ஒரு பக்கத்தைப் போட்டோ எடு", "Photograph a page"], wait: ["படிக்கிறோம்… கொஞ்சம் பொறுங்க", "Reading the page… please wait"] };
+const RETAKE = {
+  page_not_found: ["பக்கத்தோட ஓரங்கள் தெரியல. இருட்டான மேசையில வச்சு மறுபடி எடுங்க.", "We can't see the edges of the page. Put it on a darker surface and take it again."], page_not_whole: ["பக்கம் முழுசா தெரியல. நாலு மூலையும் நிழல் இல்லாம தெரியணும்.", "The whole page isn't clear. All four corners must show, with no shadow."],
+  page_sideways: ["பக்கம் படுத்த மாதிரி இருக்கு. நேரா வச்சு எடுங்க.", "The page is sideways. Turn it upright and take it again."], too_far: ["ரொம்ப தூரமா இருக்கு. கிட்ட வந்து எடுங்க.", "Too far away. Move closer."],
+  blurred: ["மங்கலா இருக்கு. அசையாம எடுங்க.", "The photo is blurred. Hold still and take it again."], rows_unclear: ["எண்களைச் சரியா படிக்க முடியல. நேரா, நல்ல வெளிச்சத்துல எடுங்க.", "We couldn't read the numbers safely. Take it from straight above, in good light."],
+  page_number_unclear: ["பக்க எண் தெரியல. மறுபடி எடுங்க.", "We couldn't read the page number. Please take it again."], not_our_sample: ["இது எங்க மாதிரி பாலிசி இல்ல. அதனால பயன்படுத்தல.", "This isn't one of our sample policies, so we didn't use it."], not_a_photo: ["இந்த ஃபைலைத் திறக்க முடியல.", "We couldn't open this file."] };
 let run = null, promise = null, recorder = null, timer = null;
 
-const fail = (code) => two($("error"), ERR[code] ?? ERR.other);
+const fail = (d) => two($("error"), (d?.error === "retake" ? RETAKE[d.reason] : ERR[d?.error ?? d]) ?? ERR.other);
 async function call(path, body, type = "application/json") {
   $("error").replaceChildren();
   const r = await fetch(path, { method: "POST", headers: { "content-type": type, ...(run && { "x-run": run }) }, body: type === "application/json" ? JSON.stringify(body ?? {}) : body }).catch(() => null);
-  if (!r?.ok) { fail(r ? (await r.json().catch(() => ({}))).error : "other"); return null; }
+  if (!r?.ok) { fail(r ? await r.json().catch(() => ({})) : "other"); return null; }
   return r;
 }
 async function step(path, body, type) {
@@ -58,8 +74,8 @@ async function step(path, body, type) {
 }
 function draw(n, heard) {
   promise = n.promise ?? null;
-  $("begin").hidden = true; $("talk").hidden = n.kind === "done"; $("done").hidden = n.kind !== "done";
-  if (n.kind === "done") return;
+  $("begin").hidden = true; $("talk").hidden = n.kind === "done"; $("paper").hidden = n.kind !== "done";
+  if (n.kind === "done") return two($("photo"), PHOTO.ready);
   const c = n.kind === "confirm";
   if (n.title) two($("title"), n.title); else $("title").replaceChildren();
   two($("question"), c ? ["இது சரியா?", "Is this what you were told?"] : n.question);
@@ -90,5 +106,26 @@ $("startForm").onsubmit = (e) => { e.preventDefault(); step("/api/start", { code
 $("typeForm").onsubmit = async (e) => { e.preventDefault(); const text = $("text").value.trim(); if (text && await step("/api/type", { text })) $("text").value = ""; };
 document.querySelectorAll("[data-reply]").forEach((b) => { b.onclick = () => step("/api/answer", { promise, reply: b.dataset.reply }); });
 $("lang").onclick = () => { root.dataset.show = root.lang = root.dataset.show === "ta" ? "en" : "ta"; };
-$("show").onclick = async () => { const r = await call("/api/results"); if (r) { const html = await r.text(); document.open(); document.write(html); document.close(); } };
+function paper(d) {
+  two($("pages"), d.sample ? ["மாதிரி பாலிசி பயன்படுத்தறோம்.", "Using the sample policy."] : d.pages.length ? [`படிச்ச பக்கங்கள்: ${d.pages.join(", ")}`, `Pages read: ${d.pages.join(", ")}`] : ["", ""]);
+  $("cover").hidden = !d.checkCover;
+  if (d.checkCover) { $("coverText").textContent = d.checkCover.text; $("coverImg").hidden = !d.checkCover.crop; if (d.checkCover.crop) $("coverImg").src = d.checkCover.crop; }
+  $("show").disabled = !d.pages.length;
+}
+const paperStep = async (path, body, type) => { const r = await call(path, body, type); if (r) paper(await r.json()); return Boolean(r); };
+$("photo").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const f = $("file").files[0]; if (!f) return;
+  $("photo").disabled = true; two($("photo"), PHOTO.wait);
+  await paperStep("/api/photo", f, "application/octet-stream");
+  $("photo").disabled = false; two($("photo"), PHOTO.ready); $("file").value = "";
+};
+$("useSample").onclick = () => paperStep("/api/sample");
+$("coverYes").onclick = async () => { if (await paperStep("/api/cover", { yes: true })) $("cover").hidden = true; };
+$("coverNo").onclick = () => { $("cover").hidden = true; };
+$("show").onclick = async () => {
+  const [y, m, d] = $("date").value.split("-");
+  if (d && !(await paperStep("/api/date", { date: `${d}/${m}/${y}` }))) return;
+  const r = await call("/api/results"); if (r) { const html = await r.text(); document.open(); document.write(html); document.close(); }
+};
 </script></body></html>

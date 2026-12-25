@@ -84,6 +84,9 @@ test("server: recording to results", () => withServer({ code: "", transcribe: as
   is((await post("/api/results", {}, h)).status, 409); // not before she has answered everything
   await post("/api/answer", { promise: "years", reply: "yes" }, h);
   for (const promise of ["premium", "withdraw", "guarantee", "cover"]) await post("/api/answer", { promise, reply: "forgot" }, h);
+  is((await post("/api/results", {}, h)).status, 409); // no policy chosen yet
+  await post("/api/sample", {}, h);
+  is((await post("/api/date", { date: "31/11/2026" }, h)).status, 400);
   const r = await post("/api/results", {}, h);
   is(r.status, 200); assert(r.text.includes("Premium paying term: 10 years"));
 }));

@@ -1,6 +1,7 @@
 // The results screen. Tamil first, with an English switch. Policy lines stay in their original English.
 import { compareAll, PROMISES } from "./compare.mjs";
 import { costSummary } from "./cost.mjs";
+import { showDate } from "./dates.mjs";
 import { rupees } from "./numbers.mjs";
 import { findQuotes } from "./policy.mjs";
 
@@ -52,7 +53,8 @@ export function saidText(p, s) {
   return s.amount ? [rupees(s.amount), rupees(s.amount)] : ["இன்னும் சொல்லல", "Not answered yet"];
 }
 
-const line = (l) => `<blockquote lang="en">${esc(l.text ?? `${l.label}: ${l.value}`)}</blockquote><p class="page">${two([`பக்கம் ${l.page}`, `Page ${l.page}`])}</p>`;
+// Two sentences from one paragraph share a crop, so it is shown once
+const line = (l, i, all) => `${l.crop && l.crop !== all[i - 1]?.crop ? `<img class="crop" src="${esc(l.crop)}" alt="">` : ""}<blockquote lang="en">${esc(l.text ?? `${l.label}: ${l.value}`)}</blockquote><p class="page">${two([`பக்கம் ${l.page}`, `Page ${l.page}`])}</p>`;
 
 function costPanel({ thought, paper }, results) {
   const both = paper.amount !== null && paper.every !== null;
@@ -69,6 +71,26 @@ function costPanel({ thought, paper }, results) {
 ${agree ? `<p class="agree">${two(["ரெண்டும் ஒத்துப்போகுது.", "These two agree."])}</p>` : ""}</section>`;
 }
 
+const ASK_DATE = {
+  arrival_date_unclear: ["பாலிசி எந்தத் தேதி வந்துச்சு?", "On what date did the policy arrive?"], arrival_in_future: ["வந்த தேதி இன்னைக்கு அப்புறம் இருக்க முடியாது. சரிபாருங்க.", "The arrival date can't be after today. Please check it."],
+  arrived_before_policy_date: ["வந்த தேதி பாலிசி தேதிக்கு முன்னாடி இருக்கு. சரிபாருங்க.", "The arrival date is before the policy's own date. Please check it."],
+};
+/** w: from daysLeft(). Says what the dates are, never that she should cancel or will be refunded. */
+function daysPanel(w) {
+  if (!w) return "";
+  const box = (big, notes = []) => `<section class="days ${w.status}"><h2>${two(["ரத்து பண்ண எவ்வளவு நாள் இருக்கு", "Time left to cancel"])}</h2><p class="big">${two(big)}</p>${notes.map((n) => `<p>${two(n)}</p>`).join("")}</section>`;
+  if (w.status === "ask") return box(ASK_DATE[w.reason]);
+  const usual = showDate(w.usual), printed = w.printed && showDate(w.printed);
+  const dates = w.differs ? [`பாலிசிப்படி கடைசி நாள் ${printed}. வழக்கமான 30 நாள் விதிப்படி ${usual}. கம்பெனிகிட்ட உறுதி பண்ணுங்க.`, `The last day is ${printed} by the policy, and ${usual} by the usual 30-day rule. Please confirm with the insurer.`]
+    : w.usualRuleOnly ? [`வழக்கமான 30 நாள் விதிப்படி கடைசி நாள் ${usual}. உங்க பாலிசியில நாள் கணக்கு கிடைக்கல. கம்பெனிகிட்ட உறுதி பண்ணுங்க.`, `By the usual 30-day rule, the last day is ${usual}. We didn't find a period in your policy, so please confirm with the insurer.`]
+    : [`கடைசி நாள் ${usual}.`, `The last day is ${usual}.`];
+  if (w.status === "closed") return box(["ரத்து பண்ற காலம் முடிஞ்சிருச்சு", "The time to cancel has passed"], [dates]);
+  const care = [["ரத்து பண்ணா ஆயுள் காப்பீடு நின்னுடும். கொஞ்சம் பணம் பிடிக்கலாம். முடிவு பண்றதுக்கு முன்னாடி கம்பெனிகிட்ட பேசுங்க.", "Cancelling ends the life cover, and some money may be deducted. Please talk to the insurer before you decide."]];
+  if (w.reason === "printed_periods_disagree") return box(STATUS.please_check, [["பாலிசியில ரெண்டு வேற நாள் கணக்கு இருக்கு. கம்பெனிகிட்ட கேளுங்க.", "The policy gives two different periods. Please ask the insurer."], ...care]);
+  if (w.status === "please_check") return box(["இன்னைக்கே கம்பெனிகிட்ட பேசுங்க", "Contact the insurer today"], [dates, ["ஒரு தேதி முடிஞ்சிருச்சு. அதனால கம்பெனி மறுக்கலாம்.", "One of these dates has passed, so the insurer may refuse."], ...care]);
+  return box(w.status === "last_day" ? ["இன்னைக்குதான் கடைசி நாள்", "Today is the last day"] : [`இன்னும் ${w.daysLeft} நாள் இருக்கு`, `${w.daysLeft} ${w.daysLeft === 1 ? "day" : "days"} left`], [dates, ...care]);
+}
+
 function card(p, s, r) {
   const note = NOTE[r.reason] ?? (r.sameYearlyTotal ? [`வருஷத்துக்கு மொத்தம் ஒண்ணுதான்: ${rupees(r.paperPerYear)}`, `The yearly total is the same: ${rupees(r.paperPerYear)}`] : null);
   const exit = r.earlyExit?.length ? `<div class="exit"><h3>${two(["முன்கூட்டியே வெளியேறுறது பத்தி (இது வேற விஷயம்)", "About leaving early (a separate matter)"])}</h3>${r.earlyExit.map(line).join("")}</div>` : "";
@@ -78,7 +100,7 @@ function card(p, s, r) {
 ${note ? `<p class="note">${two(note)}</p>` : ""}${exit}</article>`;
 }
 
-/** said, doc and options are the same as for compareAll. Returns a complete HTML page. */
+/** said, doc and options are the same as for compareAll. options.window is the result of daysLeft(). Returns a complete HTML page. */
 export function renderResults(said, doc, options = {}) {
   const opts = { quotes: findQuotes(doc), ...options };
   const results = compareAll(said, doc, opts);
@@ -92,11 +114,13 @@ main{max-width:860px;margin:auto;padding:16px}h1{font-size:1.5rem;margin:0}h2{fo
 .cost strong{display:block;font-size:1.45rem;line-height:1.3;margin-top:8px}.total{font-size:1.9rem;font-weight:700;line-height:1.2}.small{font-size:.85rem}.agree{grid-column:1/-1;margin:0;padding:10px 18px;border-top:1px solid #ccc}
 article{background:#fff;border:1px solid #d5d2c8;border-radius:8px;padding:16px;margin-bottom:14px}article header{display:flex;justify-content:space-between;gap:12px;align-items:start;margin-bottom:10px}
 .badge{border:1px solid;border-radius:6px;padding:2px 10px;font-size:.9rem;font-weight:600;white-space:nowrap}.different .badge{color:#9a3412;background:#fff1e8}.matches .badge{color:#166534;background:#ecf8ef}
+.crop{display:block;width:100%;border:1px solid #aaa;margin-top:8px}.days{background:#fff;border:1px solid #d5d2c8;border-radius:8px;padding:16px;margin-bottom:24px}.big{font-size:1.45rem;font-weight:700;line-height:1.3}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}.said{font-weight:600}blockquote{margin:.4rem 0 0;font-weight:600}.page{margin:0;font-size:.85rem;color:#55534d}.note{margin-top:12px}.exit{margin-top:12px;padding-top:10px;border-top:1px dashed #aaa}
 @media(max-width:560px){.cost,.pair{grid-template-columns:1fr}.cost .paper{border-top:2px solid #1d1d1b}}
 </style></head><body><main>
 <div class="top"><h1>${two(["சொன்னதும் எழுதினதும்", "Said vs Signed"])}</h1><button type="button" onclick="const r=document.documentElement,e=r.dataset.show==='ta';r.dataset.show=r.lang=e?'en':'ta'">${two(["English", "தமிழ்"])}</button></div>
 ${costPanel(costSummary(said, doc, opts), results)}
+${daysPanel(options.window)}
 ${PROMISES.map((p) => card(p, said[p], results[p])).join("\n")}
 </main></body></html>`;
 }

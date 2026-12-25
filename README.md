@@ -16,14 +16,19 @@ The total is what the yearly payments add up to. It is not a saving or a refund.
 
 | Part | State |
 | --- | --- |
-| Recording speech and turning it into text with Sarvam (`saaras:v4`) | Working; one real clip tested |
+| Recording speech and turning it into text with Sarvam (`saaras:v4`) | Working |
 | Understanding Tamil and English promises, and confirming each one | Working |
 | Quote checker, comparison, policy total, days-left calculation | Working |
-| Results screen | Working for the sample policies; no photo crops or days left on it yet |
-| Straightening and reading photos | Not written yet |
+| Straightening and reading photos | Working on simulated photos; real phone photos not tested yet |
+| Results screen with photo crops and days left | Working |
 | Cancellation letter, read-aloud, hosting | Not written yet |
 
-All the approved cases in [tests/comparison-cases.md](tests/comparison-cases.md) pass. These tests use typed sentences and the text of the sample policies, not recordings or photos. The app compares with sample policy 1 until photo reading is added.
+All the approved cases in [tests/comparison-cases.md](tests/comparison-cases.md) pass. These tests use typed sentences and the text of the sample policies, not recordings or photos.
+
+Live checks with Sarvam on December 25:
+
+- **Speech:** one 7-second Tamil clip, understood correctly.
+- **Photos:** three photos of sample 1 (page 2 at an angle, pages 1 and 3 nearly flat) gave the expected result for all five promises. Two more tilted photos, one with a different table layout, had every value the app uses read correctly. All were made on a computer, not taken with a phone.
 
 ## Run it
 
@@ -48,6 +53,7 @@ Open http://localhost:3000. The key stays on the server. Without an `ACCESS_CODE
 
 - Plain code does every comparison, date and amount.
 - A policy line counts only if the whole line is on that page and is the right kind of line. "Policy term" can never stand in for "Premium paying term".
+- Every table is read twice, the second time with its rows in the opposite order. If the two readings differ, or the page's corners or printed lines can't be found, she is asked to take the photo again.
 - If two places in the policy disagree, or a line is unclear, the answer is "Please check".
 - If she is vague, or says two different things, the app asks her again.
 

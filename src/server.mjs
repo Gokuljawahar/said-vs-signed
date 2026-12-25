@@ -6,11 +6,16 @@ import { pathToFileURL } from "node:url";
 import { MAX_AUDIO_BYTES, SpeechError, speechToText } from "./speech-to-text.mjs";
 import { answer, listen, newConversation, next } from "./conversation.mjs";
 import { renderResults } from "./results.mjs";
-import { todayInIndia } from "./dates.mjs";
+import { daysLeft, readDate, todayInIndia } from "./dates.mjs";
+import { compareAll } from "./compare.mjs";
+import { findQuotes, lookup } from "./policy.mjs";
+import { Retake } from "./straighten.mjs";
+import { ReadError } from "./document-reader.mjs";
+import { readPhoto } from "./read-photo.mjs";
 import { samplePolicy } from "./sample-policy.mjs";
 
 const PAGE = readFileSync(new URL("../public/index.html", import.meta.url));
-const RUN_MINUTES = 60, CLIPS_PER_RUN = 15;
+const RUN_MINUTES = 60, CLIPS_PER_RUN = 15, PAGES = 5, PHOTOS_PER_RUN = 10, MAX_PHOTO_BYTES = 15_000_000;
 const hash = (s) => createHash("sha256").update(String(s)).digest();
 class Refused extends Error { constructor(status, code) { super(code); Object.assign(this, { status, code }); } }
 
@@ -25,8 +30,9 @@ async function json(req) {
 }
 
 /** transcribe can be replaced in tests, so tests never use credits. */
-export function makeServer({ code = process.env.ACCESS_CODE, dailyRuns = Number(process.env.DAILY_RUNS ?? 10), transcribe = speechToText, now = () => new Date() } = {}) {
+export function makeServer({ code = process.env.ACCESS_CODE, dailyRuns = Number(process.env.DAILY_RUNS ?? 10), transcribe = speechToText, readPage = readPhoto, now = () => new Date() } = {}) {
   const runs = new Map();
+  let turn = Promise.resolve(); // photos are handled one at a time, because the free server has little memory
   let day = "", used = 0, wrong = 0;
   const today = () => { const d = JSON.stringify(todayInIndia(now())); if (d !== day) { day = d; used = 0; wrong = 0; } };
 
@@ -41,7 +47,7 @@ export function makeServer({ code = process.env.ACCESS_CODE, dailyRuns = Number(
     used++;
     for (const [id, r] of runs) if (now() - r.at > RUN_MINUTES * 60_000) runs.delete(id);
     const id = randomUUID();
-    runs.set(id, { at: now(), clips: 0, busy: false, talk: newConversation() });
+    runs.set(id, { at: now(), clips: 0, busy: false, talk: newConversation(), photos: 0, pages: new Map(), sample: false, arrived: null, coverConfirmed: null });
     return { run: id, next: next(runs.get(id).talk) };
   };
   const find = (id) => {
@@ -61,6 +67,36 @@ export function makeServer({ code = process.env.ACCESS_CODE, dailyRuns = Number(
     } finally { r.busy = false; }
   };
 
+  const docOf = (r) => (r.sample ? samplePolicy("sample-1-four-differ") : [...r.pages.values()].sort((a, b) => a.page - b.page));
+  const policyState = (r) => {
+    const doc = docOf(r), cover = doc.length ? compareAll(r.talk.said, doc, r).cover : null;
+    const line = cover?.reason === "confirm_against_photo" ? cover.lines[0] : null;
+    return { pages: doc.map((p) => p.page), sample: r.sample, left: PHOTOS_PER_RUN - r.photos, date: Boolean(r.arrived), checkCover: line && { text: line.text ?? `${line.label}: ${line.value}`, crop: line.crop ?? null } };
+  };
+  const addPhoto = async (req, r) => {
+    if (r.busy) throw new Refused(409, "busy");
+    if (r.photos >= PHOTOS_PER_RUN) throw new Refused(429, "too_many_photos");
+    r.busy = true;
+    try {
+      const photo = await body(req, MAX_PHOTO_BYTES);
+      const work = turn.then(() => readPage(photo));
+      turn = work.catch(() => {});
+      r.photos++;
+      const page = await work;
+      if (!r.pages.has(page.page) && r.pages.size >= PAGES) throw new Refused(409, "too_many_pages");
+      r.pages.set(page.page, page); // a new photo of the same page replaces the old one
+      r.sample = false; r.coverConfirmed = null;
+      return policyState(r);
+    } finally { r.busy = false; }
+  };
+  const results = (r) => {
+    const doc = docOf(r), get = (f) => lookup(doc, findQuotes(doc), f);
+    if (next(r.talk).kind !== "done" || !doc.length) throw new Refused(409, "not_finished");
+    const period = get("cancel_days"), start = get("start_date");
+    const window = r.arrived && daysLeft({ arrivedText: r.arrived, today: todayInIndia(now()), policyDate: start.state === "ok" ? start.value : null, printedDays: period.state === "ok" ? period.value : period.state === "missing" ? null : "conflict" });
+    return renderResults(r.talk.said, doc, { coverConfirmed: r.coverConfirmed, window });
+  };
+
   return createServer(async (req, res) => {
     const send = (status, type, data) => res.writeHead(status, {
       "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
@@ -78,14 +114,22 @@ export function makeServer({ code = process.env.ACCESS_CODE, dailyRuns = Number(
         if (typeof text !== "string" || !text.trim() || text.length > 500) throw new Refused(400, "bad_request");
         reply(200, { heard: text.trim(), next: listen(r.talk, text) });
       } else if (route === "POST /api/answer") { const r = run(), a = await json(req); reply(200, { next: answer(r.talk, a.promise, a.reply) }); }
-      else if (route === "POST /api/results") {
-        const r = run();
-        if (next(r.talk).kind !== "done") throw new Refused(409, "not_finished");
-        send(200, "text/html; charset=utf-8", renderResults(r.talk.said, samplePolicy("sample-1-four-differ")));
-      } else throw new Refused(404, "not_found");
+      else if (route === "POST /api/photo") reply(200, await addPhoto(req, run()));
+      else if (route === "POST /api/sample") { const r = run(); r.sample = true; r.coverConfirmed = null; reply(200, policyState(r)); }
+      else if (route === "POST /api/cover") {
+        const r = run(), { yes } = await json(req), line = policyState(r).checkCover;
+        if (yes === true && line) r.coverConfirmed = lookup(docOf(r), findQuotes(docOf(r)), "life_cover").value;
+        reply(200, policyState(r));
+      } else if (route === "POST /api/date") {
+        const r = run(), { date } = await json(req);
+        if (typeof date !== "string" || !readDate(date)) throw new Refused(400, "date_unclear");
+        r.arrived = date; reply(200, policyState(r));
+      } else if (route === "POST /api/results") send(200, "text/html; charset=utf-8", results(run()));
+      else throw new Refused(404, "not_found");
     } catch (e) {
       // Only our own short codes go out or into the log. Never her words, the key or a full error.
-      const known = e instanceof Refused || e instanceof SpeechError;
+      if (e instanceof Retake) return reply(422, { error: "retake", reason: e.reason });
+      const known = e instanceof ReadError || e instanceof Refused || e instanceof SpeechError;
       const code = known ? e.code : "server_error";
       if (!(e instanceof Refused)) console.error("request failed:", known ? code : e.name);
       if (!res.headersSent) reply(e.status ?? (known ? 502 : 500), { error: code });
