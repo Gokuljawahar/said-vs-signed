@@ -3,6 +3,11 @@ import sharp from "sharp";
 import { createRequire } from "node:module";
 
 export const FLAT_W = 1654, FLAT_H = 2339; // A4 at 200 dots an inch
+// The free server has 512 MB. A 48-megapixel photo needs 150 MB for each full-size colour copy,
+// so it is shrunk and made grey while it is being opened.
+const LONGEST = 3000;
+sharp.cache(false);
+sharp.concurrency(1);
 const FIND_AT = 900; // the sheet is looked for in a small copy
 const MIN_SIDE = 1000; // fewer photo pixels than this across the page is too small to read safely
 const EDGE = 0.006; // a corner this close to the photo's edge may be cut off
@@ -30,10 +35,9 @@ const len = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Four corners, clockwise from the top left, in small-copy pixels. */
 function corners(cv, keep, small) {
-  const gray = keep(new cv.Mat()), mask = keep(new cv.Mat()), shapes = keep(new cv.MatVector()), tree = keep(new cv.Mat());
-  cv.cvtColor(small, gray, cv.COLOR_RGB2GRAY);
-  cv.GaussianBlur(gray, gray, new cv.Size(7, 7), 0);
-  cv.threshold(gray, mask, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
+  const mask = keep(new cv.Mat()), shapes = keep(new cv.MatVector()), tree = keep(new cv.Mat());
+  cv.GaussianBlur(small, mask, new cv.Size(7, 7), 0);
+  cv.threshold(mask, mask, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
   // Cut thin bridges to other bright things. Print inside the sheet doesn't matter: only the outline is used.
   cv.morphologyEx(mask, mask, cv.MORPH_OPEN, keep(cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(9, 9))));
   cv.findContours(mask, shapes, tree, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_NONE);
@@ -56,37 +60,41 @@ function corners(cv, keep, small) {
   return [...p.slice(first), ...p.slice(0, first)];
 }
 
-/** photo: JPEG, PNG or WebP bytes. Returns { flat, clean }: PNG buffers in colour, and in even grey for reading. */
+/** photo: JPEG, PNG or WebP bytes. Returns the flat page as { data, info }: grey pixels with shadows evened out. */
 export async function straighten(photo) {
-  let full, small;
+  let full;
   try {
-    const upright = sharp(photo, { limitInputPixels: 60_000_000 }).rotate().removeAlpha().toColourspace("srgb");
-    full = await upright.raw().toBuffer({ resolveWithObject: true });
-    small = await sharp(full.data, { raw: full.info }).resize(FIND_AT, FIND_AT, { fit: "inside" }).raw().toBuffer({ resolveWithObject: true });
+    full = await sharp(photo, { limitInputPixels: 60_000_000 }).rotate().resize(LONGEST, LONGEST, { fit: "inside", withoutEnlargement: true })
+      .flatten({ background: "#fff" }).greyscale().raw().toBuffer({ resolveWithObject: true });
   } catch { throw new Retake("not_a_photo"); }
   return withCv(async (cv, keep) => {
-    const k = full.info.width / small.info.width;
-    const c = corners(cv, keep, keep(matFrom(cv, small))).map(({ x, y }) => ({ x: (x + 0.5) * k, y: (y + 0.5) * k }));
+    const whole = keep(matFrom(cv, full)), small = keep(new cv.Mat()), { width, height } = full.info;
+    full = null; // OpenCV has its own copy now
+    const k = Math.max(1, Math.max(width, height) / FIND_AT);
+    cv.resize(whole, small, new cv.Size(Math.round(width / k), Math.round(height / k)), 0, 0, cv.INTER_AREA);
+    const c = corners(cv, keep, small).map(({ x, y }) => ({ x: (x + 0.5) * k, y: (y + 0.5) * k }));
     const across = Math.min(len(c[0], c[1]), len(c[3], c[2])), down = Math.min(len(c[0], c[3]), len(c[1], c[2]));
     if (across > 1.15 * down) throw new Retake("page_sideways");
     if (across < MIN_SIDE) throw new Retake("too_far");
 
     const from = keep(cv.matFromArray(4, 1, cv.CV_32FC2, c.flatMap(({ x, y }) => [x, y])));
     const to = keep(cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, FLAT_W, 0, FLAT_W, FLAT_H, 0, FLAT_H]));
-    const flat = keep(new cv.Mat());
-    cv.warpPerspective(keep(matFrom(cv, full)), flat, keep(cv.getPerspectiveTransform(from, to)), new cv.Size(FLAT_W, FLAT_H), cv.INTER_LINEAR, cv.BORDER_REPLICATE);
+    const flat = keep(new cv.Mat()), paper = keep(new cv.Mat());
+    cv.warpPerspective(whole, flat, keep(cv.getPerspectiveTransform(from, to)), new cv.Size(FLAT_W, FLAT_H), cv.INTER_LINEAR, cv.BORDER_REPLICATE);
 
-    // Even out shadows: divide by the paper's own brightness nearby
-    const gray = keep(new cv.Mat()), paper = keep(new cv.Mat()), clean = keep(new cv.Mat());
-    cv.cvtColor(flat, gray, cv.COLOR_RGB2GRAY);
-    cv.dilate(gray, paper, keep(cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(25, 25))));
-    cv.GaussianBlur(paper, paper, new cv.Size(51, 51), 0);
-    cv.divide(gray, paper, clean, 245);
-    if (sharpness(cv, keep, clean) < 60) throw new Retake("blurred");
-    const png = (m, channels) => sharp(Buffer.from(m.data), { raw: { width: FLAT_W, height: FLAT_H, channels } }).png({ compressionLevel: 6 }).toBuffer();
-    return { flat: await png(flat, 3), clean: await png(clean, 1) };
+    // Even out shadows: divide by the paper's own brightness nearby. Shadows are smooth, so a small copy is enough.
+    cv.resize(flat, paper, new cv.Size(Math.round(FLAT_W / 4), Math.round(FLAT_H / 4)), 0, 0, cv.INTER_AREA);
+    cv.dilate(paper, paper, keep(cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(9, 9))));
+    cv.GaussianBlur(paper, paper, new cv.Size(13, 13), 0);
+    cv.resize(paper, paper, new cv.Size(FLAT_W, FLAT_H), 0, 0, cv.INTER_LINEAR);
+    cv.divide(flat, paper, flat, 245);
+    if (sharpness(cv, keep, flat) < 60) throw new Retake("blurred");
+    return { data: Buffer.from(flat.data), info: { width: FLAT_W, height: FLAT_H, channels: 1 } };
   });
 }
+
+/** The flat page, ready for sharp without unpacking a file each time. */
+export const picture = ({ data, info }) => sharp(data, { raw: info });
 
 /** How crisp the print is: the strength of the sharpest 1% of edges. */
 export function sharpness(cv, keep, gray) {

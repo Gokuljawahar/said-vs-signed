@@ -114,11 +114,13 @@ main{max-width:860px;margin:auto;padding:16px}h1{font-size:1.5rem;margin:0}h2{fo
 .cost strong{display:block;font-size:1.45rem;line-height:1.3;margin-top:8px}.total{font-size:1.9rem;font-weight:700;line-height:1.2}.small{font-size:.85rem}.agree{grid-column:1/-1;margin:0;padding:10px 18px;border-top:1px solid #ccc}
 article{background:#fff;border:1px solid #d5d2c8;border-radius:8px;padding:16px;margin-bottom:14px}article header{display:flex;justify-content:space-between;gap:12px;align-items:start;margin-bottom:10px}
 .badge{border:1px solid;border-radius:6px;padding:2px 10px;font-size:.9rem;font-weight:600;white-space:nowrap}.different .badge{color:#9a3412;background:#fff1e8}.matches .badge{color:#166534;background:#ecf8ef}
+.banner{background:#e8eef7;border-radius:8px;padding:12px 16px;margin:0 0 16px}
 .crop{display:block;width:100%;border:1px solid #aaa;margin-top:8px}.days{background:#fff;border:1px solid #d5d2c8;border-radius:8px;padding:16px;margin-bottom:24px}.big{font-size:1.45rem;font-weight:700;line-height:1.3}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}.said{font-weight:600}blockquote{margin:.4rem 0 0;font-weight:600}.page{margin:0;font-size:.85rem;color:#55534d}.note{margin-top:12px}.exit{margin-top:12px;padding-top:10px;border-top:1px dashed #aaa}
 @media(max-width:560px){.cost,.pair{grid-template-columns:1fr}.cost .paper{border-top:2px solid #1d1d1b}}
 </style></head><body><main>
 <div class="top"><h1>${two(["சொன்னதும் எழுதினதும்", "Said vs Signed"])}</h1><button type="button" onclick="const r=document.documentElement,e=r.dataset.show==='ta';r.dataset.show=r.lang=e?'en':'ta'">${two(["English", "தமிழ்"])}</button></div>
+${options.banner ? `<p class="banner">${two(options.banner)} <a href="/">${two(["முதல் பக்கம்", "Back to the start"])}</a></p>` : ""}
 ${daysPanel(options.window)}
 ${costPanel(costSummary(said, doc, opts), results)}
 ${PROMISES.map((p) => card(p, said[p], results[p])).join("\n")}

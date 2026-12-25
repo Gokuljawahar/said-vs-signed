@@ -21,7 +21,9 @@ The total is what the yearly payments add up to. It is not a saving or a refund.
 | Quote checker, comparison, policy total, days-left calculation | Working |
 | Straightening and reading photos | Working on simulated photos; real phone photos not tested yet |
 | Results screen with photo crops and days left | Working |
-| Cancellation letter, read-aloud, hosting | Not written yet |
+| "Try the sample": a saved result, with no code and no credits | Working |
+| Ready for Render's free plan | Tested under its limits; not deployed yet |
+| Agent confirmation page, cancellation letter, read-aloud | Not written yet |
 
 All the approved cases in [tests/comparison-cases.md](tests/comparison-cases.md) pass. These tests use typed sentences and the text of the sample policies, not recordings or photos.
 
@@ -32,7 +34,7 @@ Live checks with Sarvam on December 25:
 
 ## Run it
 
-Needs Node 22 or later. The tests and the preview need no API key.
+Needs Node 24. The tests and the preview need no API key.
 
 ```
 npm test
@@ -48,6 +50,18 @@ npm start
 Open http://localhost:3000. The key stays on the server. Without an `ACCESS_CODE` setting, only your own computer can open the app. `DAILY_RUNS` limits live runs (10 a day unless you change it).
 
 `npm run preview` writes the results screen for each sample to `preview/`. Open those files in a browser.
+
+## Put it online (Render, free plan)
+
+In Render, choose New, then Blueprint, and pick this repo. It reads `render.yaml` and asks for three settings:
+
+- `SARVAM_API_KEY`: your Sarvam key.
+- `ACCESS_CODE`: the code people type to use the live version. Without it, only the saved sample works online.
+- `DAILY_RUNS`: live sessions allowed per day. Blank means 10. The count starts again if the app restarts.
+
+Answers are kept in memory only, so a restart loses them, and the app says so. The free plan sleeps after 15 minutes without visitors and takes about a minute to wake.
+
+Measured in Linux with the free plan's limits (512 MB, a tenth of a CPU), with a stand-in for Sarvam: reading six photos in a row, up to 48 megapixels, peaked at 282 MB. A photo took about 22 seconds, or 48 for the first one after starting.
 
 ## How it decides
 

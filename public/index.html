@@ -5,12 +5,16 @@ main{max-width:620px;margin:auto;padding:16px}.top{display:flex;justify-content:
 [data-show=ta] .en,[data-show=en] .ta,[hidden]{display:none!important}
 button,input{font:inherit;padding:12px 18px;border:1px solid #1d1d1b;border-radius:8px;background:#fff;color:inherit}button{cursor:pointer}button:disabled{opacity:.5}
 .main{background:#1d1d1b;color:#fff;width:100%;padding:18px;font-weight:600}.main.on{background:#9a3412}
+.link{display:block;text-align:center;text-decoration:none;border-radius:8px}
 .card{background:#fff;border:1px solid #d5d2c8;border-radius:8px;padding:18px;margin:14px 0}.read{font-size:1.7rem;font-weight:700;line-height:1.3;margin:.3rem 0 1rem}
 .row{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}.row>*{flex:1}.small{font-size:.85rem;color:#55534d}.error{color:#9a3412;font-weight:600}label{display:block}input{width:100%}
 </style></head><body><main>
 <div class="top"><h1><span class="ta">சொன்னதும் எழுதினதும்</span><span class="en" lang="en">Said vs Signed</span></h1>
 <button id="lang" type="button"><span class="ta">English</span><span class="en">தமிழ்</span></button></div>
 
+<section id="try" class="card"><h2><span class="ta">முதல்ல ஒரு உதாரணம் பாருங்க</span><span class="en" lang="en">See an example first</span></h2>
+<p class="small"><span class="ta">சேமிச்சு வச்ச முடிவு. குறியீடு தேவையில்ல.</span><span class="en" lang="en">A saved result from our sample policy. No code needed.</span></p>
+<a id="sample" class="main link" href="/sample"><span class="ta">மாதிரியைப் பாருங்க</span><span class="en" lang="en">Try the sample</span></a></section>
 <section id="begin" class="card">
 <h2><span class="ta">உங்களுக்குச் சொன்னதையும் பாலிசியில இருக்கறதையும் ஒப்பிட்டுப் பாக்கலாம்</span><span class="en" lang="en">Compare what you were told with what the policy says</span></h2>
 <p class="small"><span class="ta">உங்க குரல் எழுத்தா மாத்த Sarvam-க்கு அனுப்பப்படும். அவங்க அதைக் கொஞ்ச காலம் வச்சிருக்கலாம். நாங்க சேமிக்க மாட்டோம். சொந்த விவரங்களைச் சொல்ல வேண்டாம்.</span><span class="en" lang="en">Your voice is sent to Sarvam to be turned into text. They may keep it for a limited time. We don't save it. Please don't say any personal details.</span></p>
@@ -44,12 +48,15 @@ const two = (el, pair) => { el.replaceChildren(...["ta", "en"].map((l, i) => { c
 const ERR = {
   wrong_code: ["குறியீடு சரியில்ல.", "That code isn't right."], daily_limit: ["இன்னைக்கு வரம்பு முடிஞ்சுது. நாளைக்கு முயற்சி பண்ணுங்க.", "Today's limit has been reached. Please try tomorrow."],
   no_speech: ["எதுவும் கேக்கல. மறுபடி சொல்லுங்க.", "We didn't hear anything. Please say it again."], too_long: ["ரொம்ப நீளமா இருக்கு. சுருக்கமா சொல்லுங்க.", "That was too long. Please keep it short."],
-  run_ended: ["நேரம் முடிஞ்சுது. மறுபடி தொடங்குங்க.", "This session has ended. Please start again."], mic: ["மைக் வேலை செய்யல. கீழ டைப் பண்ணலாம்.", "The microphone isn't available. You can type below."],
+  run_ended: ["ஒரு மணி நேரம் ஆயிடுச்சு, அதனால இது முடிஞ்சுது. மறுபடி தொடங்குங்க.", "This session ended after an hour. Please start again."],
+  session_lost: ["ஆப் மறுபடி தொடங்குனதால நீங்க சொன்னது அழிஞ்சிடுச்சு. நாங்க எதையும் சேமிக்கறது இல்ல. மன்னிக்கணும், மறுபடி தொடங்குங்க.", "The app restarted, so your answers were lost. We don't save them anywhere. Sorry, please start again."],
+  live_off: ["நேரடிப் பயன்பாடு இப்போ இல்ல. மாதிரியைப் பாருங்க.", "Live use is switched off right now. You can still try the sample."],
+  offline: ["ஆப்போட இணைக்க முடியல. ஒரு நிமிஷம் கழிச்சு மறுபடி முயற்சி பண்ணுங்க.", "We can't reach the app. Please try again in a minute."], mic: ["மைக் வேலை செய்யல. கீழ டைப் பண்ணலாம்.", "The microphone isn't available. You can type below."],
   too_many_clips: ["குரல் பதிவு வரம்பு முடிஞ்சுது. கீழ டைப் பண்ணலாம்.", "You've used all the recordings for this session. You can type below."],
   too_many_photos: ["போட்டோ வரம்பு முடிஞ்சுது.", "You've used all the photos for this session."], too_many_pages: ["5 பக்கம் போதும்.", "Five pages is the limit."],
   other: ["ஏதோ தவறு நடந்துது. மறுபடி முயற்சி பண்ணுங்க.", "Something went wrong. Please try again."] };
 const MIC = { ready: ["பேச இங்க அழுத்துங்க", "Press to speak"], on: ["பேசி முடிச்சதும் அழுத்துங்க", "Press when you finish"], wait: ["கேட்டுட்டு இருக்கோம்…", "Listening to what you said…"] };
-const PHOTO = { ready: ["ஒரு பக்கத்தைப் போட்டோ எடு", "Photograph a page"], wait: ["படிக்கிறோம்… கொஞ்சம் பொறுங்க", "Reading the page… please wait"] };
+const PHOTO = { ready: ["ஒரு பக்கத்தைப் போட்டோ எடு", "Photograph a page"], wait: ["படிக்கிறோம்… ஒரு நிமிஷம் வரை ஆகலாம்", "Reading the page… this can take up to a minute"] };
 const RETAKE = {
   page_not_found: ["பக்கத்தோட ஓரங்கள் தெரியல. இருட்டான மேசையில வச்சு மறுபடி எடுங்க.", "We can't see the edges of the page. Put it on a darker surface and take it again."], page_not_whole: ["பக்கம் முழுசா தெரியல. நாலு மூலையும் நிழல் இல்லாம தெரியணும்.", "The whole page isn't clear. All four corners must show, with no shadow."],
   page_sideways: ["பக்கம் படுத்த மாதிரி இருக்கு. நேரா வச்சு எடுங்க.", "The page is sideways. Turn it upright and take it again."], too_far: ["ரொம்ப தூரமா இருக்கு. கிட்ட வந்து எடுங்க.", "Too far away. Move closer."],
@@ -60,9 +67,20 @@ let run = null, promise = null, recorder = null, timer = null;
 const fail = (d) => two($("error"), (d?.error === "retake" ? RETAKE[d.reason] : ERR[d?.error ?? d]) ?? ERR.other);
 async function call(path, body, type = "application/json") {
   $("error").replaceChildren();
+  const slow = path === "/api/start" && setTimeout(() => { $("error").dataset.waiting = "1"; two($("error"), ["ஆப் எழுந்துக்குது. ஒரு நிமிஷம் ஆகலாம்…", "The app is waking up. This can take a minute…"]); }, 3000);
   const r = await fetch(path, { method: "POST", headers: { "content-type": type, ...(run && { "x-run": run }) }, body: type === "application/json" ? JSON.stringify(body ?? {}) : body }).catch(() => null);
-  if (!r?.ok) { fail(r ? await r.json().catch(() => ({})) : "other"); return null; }
+  clearTimeout(slow); if ($("error").dataset.waiting) { delete $("error").dataset.waiting; $("error").replaceChildren(); }
+  if (!r?.ok) {
+    const d = r ? await r.json().catch(() => "offline") : "offline"; // not our own reply: the app is asleep or restarting
+    if (d.error === "session_lost" || d.error === "run_ended") startAgain();
+    fail(d); return null;
+  }
   return r;
+}
+function startAgain() {
+  run = promise = null;
+  $("try").hidden = $("begin").hidden = false; $("talk").hidden = $("paper").hidden = true;
+  $("pages").replaceChildren(); $("cover").hidden = true; $("show").disabled = true; $("date").value = "";
 }
 async function step(path, body, type) {
   const r = await call(path, body, type);
@@ -74,7 +92,7 @@ async function step(path, body, type) {
 }
 function draw(n, heard) {
   promise = n.promise ?? null;
-  $("begin").hidden = true; $("talk").hidden = n.kind === "done"; $("paper").hidden = n.kind !== "done";
+  $("begin").hidden = $("try").hidden = true; $("talk").hidden = n.kind === "done"; $("paper").hidden = n.kind !== "done";
   if (n.kind === "done") return two($("photo"), PHOTO.ready);
   const c = n.kind === "confirm";
   if (n.title) two($("title"), n.title); else $("title").replaceChildren();

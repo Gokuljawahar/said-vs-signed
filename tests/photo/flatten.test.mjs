@@ -12,8 +12,8 @@ import { GOOD, page, photo, PRINT, reader, retake, reversed, ROWS, table } from 
 const is = assert.equal, same = assert.deepEqual;
 
 test("a whole sheet is flattened and its rows are found", async () => {
-  const { clean } = await straighten(await photo(GOOD));
-  const m = await sharp(clean).metadata(); same([m.width, m.height], [FLAT_W, FLAT_H]);
+  const clean = await straighten(await photo(GOOD));
+  same([clean.info.width, clean.info.height], [FLAT_W, FLAT_H]);
   const rows = await findRows(clean, table(ROWS).coordinates);
   is(rows.length, 4);
   rows.forEach((r, i) => assert(Math.abs(r.top - (460 + i * 100)) < 12, String(r.top)));

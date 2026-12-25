@@ -1,13 +1,13 @@
 // Finds the printed lines of a table, and rebuilds the table upside down for a second reading.
 import sharp from "sharp";
-import { FLAT_H, FLAT_W, matFrom, withCv } from "./straighten.mjs";
+import { FLAT_H, FLAT_W, matFrom, picture, withCv } from "./straighten.mjs";
 
 /** Rows as { top, bottom } between printed lines inside box. Empty if the lines aren't all there. */
 export async function findRows(clean, box) {
   const left = Math.max(0, Math.round(box.x1)), top = Math.max(0, Math.round(box.y1) - 14);
   const width = Math.min(FLAT_W, Math.round(box.x2)) - left, height = Math.min(FLAT_H, Math.round(box.y2) + 14) - top;
   if (width < 200 || height < 40) return [];
-  const part = await sharp(clean).extract({ left, top, width, height }).greyscale().raw().toBuffer({ resolveWithObject: true });
+  const part = await picture(clean).extract({ left, top, width, height }).greyscale().raw().toBuffer({ resolveWithObject: true });
   const lines = await withCv((cv, keep) => {
     const ink = keep(new cv.Mat()), shapes = keep(new cv.MatVector()), tree = keep(new cv.Mat());
     const bar = (w, h) => keep(cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(w, h)));
@@ -33,8 +33,8 @@ export async function upsideDown(clean, rows, box) {
   const left = Math.max(0, Math.round(box.x1) + 5), width = Math.min(FLAT_W, Math.round(box.x2) - 5) - left, gap = 34;
   let y = 90;
   const pieces = await Promise.all([...rows].reverse().map(async ({ top, bottom }) => ({
-    left, height: bottom - top - 10, input: await sharp(clean).extract({ left, top: top + 5, width, height: bottom - top - 10 }).png().toBuffer(),
+    left, height: bottom - top - 10, input: await picture(clean).extract({ left, top: top + 5, width, height: bottom - top - 10 }).png().toBuffer(),
   })));
   const composite = pieces.map(({ height, ...p }) => { const at = { ...p, top: y }; y += height + gap; return at; });
-  return sharp({ create: { width: FLAT_W, height: y + 90, channels: 3, background: "#fff" } }).composite(composite).png().toBuffer();
+  return sharp({ create: { width: FLAT_W, height: y + 90, channels: 3, background: "#fff" } }).composite(composite).greyscale().png({ compressionLevel: 3 }).toBuffer();
 }
