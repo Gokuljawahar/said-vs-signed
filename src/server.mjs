@@ -1,4 +1,5 @@
 // The web server. The Sarvam key is read here and never sent to the browser.
+import { gzip } from "node:zlib";
 import { createServer } from "node:http";
 import { readdirSync, readFileSync } from "node:fs";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
@@ -110,9 +111,12 @@ export function makeServer({ code = process.env.ACCESS_CODE, dailyRuns = runLimi
   };
 
   return createServer(async (req, res) => {
-    const send = (status, type, data) => res.writeHead(status, {
-      "content-type": type, "cache-control": type === "font/woff2" ? "public, max-age=604800" : "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
-    }).end(data);
+    const send = (status, type, data) => {
+      const head = { "content-type": type, "cache-control": type === "font/woff2" ? "public, max-age=604800" : "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", vary: "accept-encoding" };
+      const plain = () => res.writeHead(status, head).end(data);
+      if (!type.startsWith("text/") || !/\bgzip\b/.test(req.headers["accept-encoding"] ?? "")) return plain();
+      gzip(data, { level: 4 }, (err, small) => (err ? plain() : res.writeHead(status, { ...head, "content-encoding": "gzip" }).end(small)));
+    };
     const reply = (status, data) => send(status, "application/json; charset=utf-8", JSON.stringify(data));
     try {
       const url = new URL(req.url, "http://localhost"), route = `${req.method} ${url.pathname}`;

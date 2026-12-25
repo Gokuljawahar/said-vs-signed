@@ -57,3 +57,9 @@ test("the page's own style, script and fonts are served, and nothing else in the
     for (const p of ["/fonts/", "/fonts/LICENSE.txt", "/fonts/..%2f..%2fpackage.json", "/index.html"]) assert.equal((await get(p)).status, 404, p);
   } finally { s.closeAllConnections(); s.close(); }
 });
+
+test("pages are sent compressed only to browsers that accept it, with the same content", () => open({ code: "" }, async (get) => {
+  const small = await get("/sample", { headers: { "accept-encoding": "gzip" } }), full = await get("/sample", { headers: { "accept-encoding": "identity" } });
+  assert.deepEqual([small.headers.get("content-encoding"), full.headers.get("content-encoding")], ["gzip", null]);
+  assert.equal(await small.text(), await full.text());
+}));

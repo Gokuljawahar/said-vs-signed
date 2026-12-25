@@ -114,12 +114,12 @@ export function renderResults(said, doc, options = {}) {
   const opts = { quotes: findQuotes(doc), ...options };
   const results = compareAll(said, doc, opts);
   return `<!DOCTYPE html>
-<html lang="ta" data-show="ta"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#17234d"><title>Said vs Signed</title><link rel="stylesheet" href="/app.css"><script src="/lang.js"></script></head><body>
+<html lang="ta" data-show="ta"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#17234d"><title>Said vs Signed</title><link rel="stylesheet" href="/app.css"><script src="/lang.js"></script></head><body>
 <header class="bar"><div><a class="brand" href="/">${two(["சொன்னதும் எழுதினதும்", "Said vs Signed"])}</a><div class="langs"><button type="button" data-lang="ta" lang="ta">தமிழ்</button><button type="button" data-lang="en" lang="en">English</button></div></div></header>
 <main class="wrap">
 ${options.banner ? `<p class="banner">${two(options.banner)} <a href="/">${two(["முதல் பக்கம்", "Back to the start"])}</a></p>` : ""}
-${daysPanel(options.window)}
-${costPanel(costSummary(said, doc, opts), results)}
+<div class="top${options.window ? "" : " one"}">${daysPanel(options.window)}
+${costPanel(costSummary(said, doc, opts), results)}</div>
 <h2 class="sum">${two(summary(results))}</h2>
 ${PROMISES.map((p) => card(p, said[p], results[p])).join("\n")}
 </main></body></html>`;
