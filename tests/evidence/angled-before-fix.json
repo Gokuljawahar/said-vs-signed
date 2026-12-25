@@ -1,0 +1,163 @@
+{
+ "job_id": "01a2a7ad-abc5-7d97-8893-982bdc5e35dd",
+ "type": "digitise",
+ "status": "completed",
+ "usage": {
+  "pages_total": 1,
+  "pages_processed": 1,
+  "pages_succeeded": 1,
+  "pages_failed": 0,
+  "pages_discarded": 0
+ },
+ "documents": [
+  {
+   "filename": "angled.jpg",
+   "page_count": 1,
+   "status": "completed",
+   "language": "en-IN",
+   "partial": false,
+   "warnings": [],
+   "source_file": {
+    "url": "[removed: temporary signed link]",
+    "expires_at": "2026-12-24T13:55:10Z"
+   },
+   "pages": [
+    {
+     "page_num": 1,
+     "status": "completed",
+     "image_width": 3024,
+     "image_height": 4032,
+     "rotation_cw": 0,
+     "blocks": [
+      {
+       "block_id": "p1-b1",
+       "text": "SAMPLE - NOT A REAL POLICY",
+       "layout_tag": "header",
+       "reading_order": 1,
+       "coordinates": {
+        "x1": 1346,
+        "y1": 539,
+        "x2": 1868,
+        "y2": 634
+       },
+       "bbox_norm": [
+        0.4451058201058201,
+        0.13368055555555555,
+        0.6177248677248677,
+        0.1572420634920635
+       ]
+      },
+      {
+       "block_id": "p1-b2",
+       "text": "Vaanavil Sample Life Insurance Company\nAn invented company, for testing only. Vaanavil Sample Savings Plan (participating)",
+       "layout_tag": "section-title",
+       "reading_order": 2,
+       "coordinates": {
+        "x1": 876,
+        "y1": 633,
+        "x2": 1974,
+        "y2": 817
+       },
+       "bbox_norm": [
+        0.2896825396825397,
+        0.15699404761904762,
+        0.6527777777777778,
+        0.20262896825396826
+       ]
+      },
+      {
+       "block_id": "p1-b3",
+       "text": "<table><tr><td>Policy schedule</td><td>Kamala Devarajan</td></tr><tr><td>Policyholder and life assured</td><td>7 December 2026</td></tr><tr><td>Date of commencement</td><td>20 years</td></tr><tr><td>Policy term</td><td>10 years</td></tr><tr><td>Premium paying term</td><td>10</td></tr><tr><td>Number of yearly premiums payable</td><td>Yearly</td></tr><tr><td>Premium payment frequency</td><td>₹50,000</td></tr><tr><td>Yearly premium</td><td>₹5,00,000</td></tr><tr><td>Total premiums payable over the premium paying term</td><td>₹6,00,000</td></tr><tr><td>Sum assured on death (life cover)</td><td>₹4,80,000</td></tr><tr><td>Guaranteed sum assured on maturity</td><td>7 December 2046</td></tr><tr><td>Maturity Date</td><td>Arun Devarajan (son)</td></tr><tr><td>Nominee</td><td></td></tr></table>",
+       "layout_tag": "table",
+       "reading_order": 3,
+       "coordinates": {
+        "x1": 640,
+        "y1": 778,
+        "x2": 2500,
+        "y2": 2138
+       },
+       "bbox_norm": [
+        0.21164021164021163,
+        0.19295634920634921,
+        0.8267195767195767,
+        0.5302579365079365
+       ]
+      },
+      {
+       "block_id": "p1-b4",
+       "text": "Nominee\n\nPremiums are due on 7 December each year. The first premium was due on 7 December 2026 and the last premium is due on 7 December 2035.",
+       "layout_tag": "paragraph",
+       "reading_order": 4,
+       "coordinates": {
+        "x1": 601,
+        "y1": 1985,
+        "x2": 2496,
+        "y2": 2346
+       },
+       "bbox_norm": [
+        0.19874338624338625,
+        0.49231150793650796,
+        0.8253968253968254,
+        0.5818452380952381
+       ]
+      },
+      {
+       "block_id": "p1-b5",
+       "text": "Policy No. SAMPLE-0001",
+       "layout_tag": "footer",
+       "reading_order": 5,
+       "coordinates": {
+        "x1": 368,
+        "y1": 3522,
+        "x2": 898,
+        "y2": 3660
+       },
+       "bbox_norm": [
+        0.12169312169312169,
+        0.8735119047619048,
+        0.296957671957672,
+        0.9077380952380952
+       ]
+      },
+      {
+       "block_id": "p1-b6",
+       "text": "SAMPLE - NOT A REAL POLICY",
+       "layout_tag": "footer",
+       "reading_order": 6,
+       "coordinates": {
+        "x1": 1338,
+        "y1": 3386,
+        "x2": 2013,
+        "y2": 3548
+       },
+       "bbox_norm": [
+        0.44246031746031744,
+        0.839781746031746,
+        0.6656746031746031,
+        0.8799603174603174
+       ]
+      },
+      {
+       "block_id": "p1-b7",
+       "text": "Page 2 of 4",
+       "layout_tag": "page-number",
+       "reading_order": 7,
+       "coordinates": {
+        "x1": 2444,
+        "y1": 3312,
+        "x2": 2692,
+        "y2": 3418
+       },
+       "bbox_norm": [
+        0.8082010582010583,
+        0.8214285714285714,
+        0.8902116402116402,
+        0.847718253968254
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
