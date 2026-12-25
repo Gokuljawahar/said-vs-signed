@@ -16,8 +16,8 @@ const HOW_MUCH = ["ஒவ்வொரு தடவையும் எவ்வ�
 const EXACT = ["சரியான எண் ஞாபகம் இருக்கா?", "Do you remember the exact number?"];
 
 const WHAT_GUARANTEE = ["கேரண்டி பத்தி என்ன சொன்னாங்க? முழுத் தொகைக்கா, ஒரு பகுதிக்கா, இல்ல கேரண்டியே இல்லையா?", "What were you told about a guarantee: all of it, part of it, or none?"];
-const YES = /^(ஆமா|ஆமாம்|ஆம்|yes|yeah)[\s.,!]*(சொன்னாங்க|சொன்னார்|சொன்னாரு)?[\s.!]*$/iu;
-const NO = /^(இல்ல|இல்லை|no)[\s.,!]*(சொல்லல|சொல்லலை)?[\s.!]*$/iu;
+const YES = /^(ஆமா|ஆமாம்|ஆமாங்க|ஆம்|yes|yeah)[\s.,!]*(சொன்னாங்க|சொன்னார்|சொன்னாரு)?[\s.!]*$/iu;
+const NO = /^(இல்ல|இல்லை|இல்லங்க|இல்லைங்க|no)[\s.,!]*(சொல்லல|சொல்லலை)?[\s.!]*$/iu;
 
 export const newConversation = () => ({ opened: false, said: {}, askedExact: {} });
 

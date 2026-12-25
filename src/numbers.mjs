@@ -132,7 +132,7 @@ export function numberAt(ts, i) {
 const nextIsNumber = (t) => t !== undefined && small.has(t);
 
 const word = (src) => new RegExp(`(?<![\\p{L}\\p{M}])(?:${src})(?![\\p{L}\\p{M}])`, "iu");
-const VAGUE = word("சுமார்|கிட்டத்தட்ட|ஏறக்குறைய|ஏறத்தாழ|மேல|மேலே|மேல்|அதிகமா|அதிகமாக|குறைவா|குறைவாக|வரை|வரைக்கும்|about|around|approximately|roughly|nearly|almost|over|more than|less than|at least|up to|or so");
+const VAGUE = word("சுமார்|சுமாரா|கிட்டத்தட்ட|ஏறக்குறைய|ஏறத்தாழ|மேல|மேலே|மேல்|அதிகமா|அதிகமாக|குறைவா|குறைவாக|வரை|வரைக்கும்|about|around|approximately|roughly|nearly|almost|over|more than|less than|at least|up to|or so");
 export const isVague = (text) => VAGUE.test(nfc(text));
 
 /** An amount in rupees: { status: "ok", value }, "vague" (about, more than, a range) or "ask". */

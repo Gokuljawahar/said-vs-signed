@@ -119,8 +119,8 @@ article{background:#fff;border:1px solid #d5d2c8;border-radius:8px;padding:16px;
 @media(max-width:560px){.cost,.pair{grid-template-columns:1fr}.cost .paper{border-top:2px solid #1d1d1b}}
 </style></head><body><main>
 <div class="top"><h1>${two(["சொன்னதும் எழுதினதும்", "Said vs Signed"])}</h1><button type="button" onclick="const r=document.documentElement,e=r.dataset.show==='ta';r.dataset.show=r.lang=e?'en':'ta'">${two(["English", "தமிழ்"])}</button></div>
-${costPanel(costSummary(said, doc, opts), results)}
 ${daysPanel(options.window)}
+${costPanel(costSummary(said, doc, opts), results)}
 ${PROMISES.map((p) => card(p, said[p], results[p])).join("\n")}
 </main></body></html>`;
 }

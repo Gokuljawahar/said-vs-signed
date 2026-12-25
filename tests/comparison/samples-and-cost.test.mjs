@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { compareAll, PROMISES } from "../../src/compare.mjs";
 import { costSummary } from "../../src/cost.mjs";
+import { daysLeft } from "../../src/dates.mjs";
 import { hear } from "../../src/speech.mjs";
 import { renderResults } from "../../src/results.mjs";
 import { SAID } from "../../src/sample-answers.mjs";
@@ -61,4 +62,9 @@ test("the page never says saving, refund, fraud or 'you should cancel'", () => {
 test("text from a policy is escaped", () => {
   const html = renderResults(yes({ cover: { amount: 600000 } }), policy({ 2: [["Sum assured", "&lt;img src=x&gt;"]] }));
   assert(html.includes("&lt;img") && !html.includes("<img src=x"));
+});
+test("days left come first on the results screen", () => {
+  const html = renderResults(SAID[1], doc[1], { window: daysLeft({ arrivedText: "11/12/2026", printedDays: 30, today: { y: 2026, m: 12, d: 29 } }) });
+  assert(html.includes("12 days left"));
+  assert(html.indexOf("12 days left") < html.indexOf("What you thought you would pay"));
 });

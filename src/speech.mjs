@@ -2,13 +2,15 @@
 import { amountFrom, isVague, numberAt, tokens } from "./numbers.mjs";
 
 const word = (src, flags = "iu") => new RegExp(`(?<![\\p{L}\\p{M}\\d])(?:${src})(?![\\p{L}\\p{M}\\d])`, flags);
-const FORGOT = word("(?:ஞாபகம்|நினைவு|நியாபகம்) ?(?:இல்ல|இல்லை|இல்லே)|தெரியாது|தெரியல|தெரியலை|மறந்துட்டேன்|(?:don['’]?t|do not) (?:remember|know)");
+const FORGOT = word("(?:ஞாபகம்|நினைவு|நியாபகம்) ?(?:இல்ல|இல்லே)[\\p{L}\\p{M}]*|தெரியாது[\\p{L}\\p{M}]*|தெரியல[\\p{L}\\p{M}]*|மறந்து[\\p{L}\\p{M}]*|(?:don['’]?t|do not) (?:remember|know)");
 const ONE_TIME = "(?:ஒரு|ஒரே) ?(?:தடவை|தடவ|முறை|தரம்)";
 const ONCE = word(`${ONE_TIME}|once|one[- ]time|single premium|single payment`);
 const PAY = /கட்ட|கட்டி|கட்டு|பிரீமியம்|ப்ரீமியம்|(?<!\p{L})(?:pay|paying|premium)(?!\p{L})/iu;
 const GET = /கிடை|வரும்|தருவா|எடுக்க|எடுத்து|(?<!\p{L})(?:get|receive|take|withdraw|returns?)(?!\p{L})/iu;
 const COVER = /கவர்|காப்பீடு|இறந்த|செத்த|(?<!\p{L})(?:life cover|cover|sum assured|if i die|on death)(?!\p{L})/iu;
-const NOT = word("இல்ல|இல்லை|வேண்டாம்|வேணாம்|தேவையில்ல|தேவையில்லை|not|no|don['’]?t|won['’]?t|never");
+// Tamil adds endings to "no" (இல்லன்னு, இல்லங்க) and joins it to the word before (கேரண்டியில்ல)
+const NO_TA = /இல்ல|ில்ல|கிடையா|வேண்டாம்|வேணாம்/u;
+const NOT = word("not|no|don['’]?t|won['’]?t|never");
 const TOTAL = word("மொத்தம்|மொத்தமா|மொத்தமாக|in total|total|altogether");
 const DEDUCT = /பிடித்த|பிடிச்சு|பிடிப்பா|deduct|penalty|charge/iu;
 const YEAR = /^(வருஷ|வருட|ஆண்டு|years?$)/;
@@ -41,7 +43,7 @@ function hearClause(c, said, about) {
   if (word("எப்(?:ப|போ|போது) ?(?:வேணா|வேணாலும்|வேணும்னாலும்|வேண்டுமானாலும்)|any ?time").test(c)) set("withdraw", { anyTime: true });
   hearGuarantee(c, set, about);
 
-  if ((pays || ONCE.test(c)) && NOT.test(c)) { set("years", { ask: true }); return; } // "I don't have to pay every year"
+  if ((pays || ONCE.test(c)) && (NOT.test(c) || NO_TA.test(c))) { set("years", { ask: true }); return; } // "I don't have to pay every year"
 
   // How often. Handled first, so that "once a year" is never heard as "pay once".
   let rest = c, every = null;
@@ -102,6 +104,10 @@ function hearClause(c, said, about) {
       else if (about === "withdraw") set("withdraw", v ?? { afterYears: f.n.value });
       continue;
     }
+    // "10" in answer to "how many years?"
+    if (about === "years" && !pays && !gets && !f.n.scaled && !f.n.bad && !f.n.range && Number.isInteger(f.n.value) && f.n.value < 100 && ts[f.i] !== "₹") {
+      set("years", vague ? { vague: true } : { years: f.n.value }); continue;
+    }
     const plainYear = !f.n.scaled && /^20\d\d$/.test(ts[f.i]) && (/^(ல|இல்|லே)$/.test(ts[f.end] ?? "") || ts[f.i - 1] === "in" || about === "withdraw");
     if (plainYear) { set("withdraw", { year: f.n.value }); continue; }
     const a = amountFrom([f.n], vague);
@@ -118,7 +124,7 @@ function hearClause(c, said, about) {
 
 function hearGuarantee(c, set, about) {
   if (/guarant|கேரண்ட|கியாரண்ட|உத்தரவாத/iu.test(c)) {
-    const no = word("not|no|isn['’]?t|aren['’]?t|இல்ல|இல்லை|கிடையாது").test(c);
+    const no = NO_TA.test(c) || word("not|no|isn['’]?t|aren['’]?t|wasn['’]?t|without").test(c);
     const some = word("some|part|partly|கொஞ்சம்|பகுதி|பாதி").test(c);
     set("guarantee", no && some ? { ask: "guarantee" } : { claim: no ? "none" : some ? "part" : "full" });
   } else if (word("டபுள்|இரட்டிப்பு|double|doubles").test(c)) set("guarantee", { claim: "double" });

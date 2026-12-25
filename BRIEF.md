@@ -18,6 +18,16 @@ Your mother says, in Tamil, what the insurance agent promised. She photographs t
 - Input: her spoken memory of the promises, photos of the policy, and the date it arrived.
 - Output: a side-by-side list of mismatches, the days left to cancel, and a letter ready to sign.
 
+**What makes it different: get the agent's promise in writing.** She can send the agent a private link that asks them to confirm what she was told.
+
+## Agent confirmation page (planned; waiting for Gokul's decisions on storage, expiry and notes)
+
+- A private link lists only the promises she chose, in neutral words.
+- The agent answers Yes or No to each. Each answer is saved with its time and shown beside the policy line.
+- She reviews and shares the link herself. The app sends nothing.
+- Never accuse the agent, never call the reply legal proof, and never make her wait for it before cancelling.
+- Invented people only. No policy numbers or personal details on the page. Links are hard to guess and expire.
+
 ## The five promises (version 1 checks only these)
 
 1. How many years she has to pay
@@ -33,8 +43,8 @@ Your mother says, in Tamil, what the insurance agent promised. She photographs t
 3. She photographs the key policy pages and enters the date the policy arrived.
 4. Each promise gets one result: Matches, Different, or Not found in these pages.
 5. The screen shows "You remember being told" beside "The paper says", with the page and the exact line.
-   At the top, it shows what she thought she would pay beside what the policy says. Sample 1: ₹50,000 once beside ₹50,000 a year for 10 years, ₹5,00,000 in total.
-6. It shows the days left to cancel.
+   Below the days left, it shows what she thought she would pay beside what the policy says. Sample 1: ₹50,000 once beside ₹50,000 a year for 10 years, ₹5,00,000 in total.
+6. It shows the days left to cancel, at the very top of the results.
 7. If she chooses, it creates a letter. She reviews and sends it herself.
 
 ## Build decisions
@@ -49,7 +59,7 @@ Your mother says, in Tamil, what the insurance agent promised. She photographs t
 2. **Photo test uses three photos of the same page:** good light, angled, and dim. A wrong digit in the good photo means stop and tell Gokul. Errors in the other two mean the app should ask for a retake.
    **A wrong label and value pair must never be accepted.** Each photo either reads correctly or asks for a retake. If the page edges can't be found, ask for a retake; never guess.
 3. **Limit version 1 to 5 policy pages**, and tell her which pages to photograph.
-4. **Keep read-aloud for the final results.** Cut in this order instead: visual polish, extra voices. The photo crop is never cut: it appears beside every result, so she can check the line against her own page. Generate the fixed questions once and reuse the audio.
+4. **Read-aloud is the first thing to cut** if time runs short. The photo crop is never cut: it appears beside every result, so she can check the line against her own page. Generate the fixed questions once and reuse the audio.
 5. **Screens are in simple Tamil**, with an English switch for judges. The policy quote stays in its original English with a short Tamil explanation, labelled as an explanation. The letter is in English with a Tamil summary.
 6. **No batch API** for speech.
 7. **The policy total is worked out in plain code**, and only when the yearly premium and the paying term were both read correctly. Otherwise no total is shown. Never describe it as a guaranteed saving or refund.
@@ -117,6 +127,13 @@ Product working within 15 seconds. Technology explained in about 30 seconds, aft
 ## Leave out
 
 Logins, a general chatbot, policy recommendations, claims help, other document types, and sending the letter.
+
+## Build order (decided December 25)
+
+1. Speech to text
+2. Days left at the top of the results
+3. Agent confirmation page
+4. Photo reading, cancellation letter, Tamil read-aloud. If time runs short, cut read-aloud first.
 
 ## Schedule
 

@@ -27,7 +27,7 @@ All the approved cases in [tests/comparison-cases.md](tests/comparison-cases.md)
 
 Live checks with Sarvam on December 25:
 
-- **Speech:** one 7-second Tamil clip, understood correctly.
+- **Speech:** one 7-second Tamil clip, sent once clean and once with loud background noise added. Every number was right both times.
 - **Photos:** three photos of sample 1 (page 2 at an angle, pages 1 and 3 nearly flat) gave the expected result for all five promises. Two more tilted photos, one with a different table layout, had every value the app uses read correctly. All were made on a computer, not taken with a phone.
 
 ## Run it
