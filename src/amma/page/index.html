@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#3a1f4d"><title>Amma Reads: one-page test</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fdf6ec;color:#2b1a35;font:18px/1.45 system-ui,sans-serif}main{max-width:520px;margin:0 auto;padding:16px 18px 40px}
+h1{font-size:24px;margin:6px 0 10px}h2{font-size:18px;margin:20px 0 6px}[hidden]{display:none!important}
+button{font:inherit;color:inherit;cursor:pointer}.row{display:flex;gap:8px}.row button{flex:1;padding:12px 6px;border:2px solid #d9c8b4;border-radius:14px;background:#fff}
+.row button[aria-pressed=true]{background:#3a1f4d;border-color:#3a1f4d;color:#fff}
+.go{display:block;width:100%;margin:18px 0 0;padding:18px;border:0;border-radius:18px;background:#d1495b;color:#fff;font-size:21px;font-weight:600}.go:disabled{opacity:.5}
+.plain{display:block;width:100%;margin-top:12px;padding:14px;border:2px solid #d9c8b4;border-radius:16px;background:#fff}
+.soft{color:#6d5a77;font-size:15px}.error{color:#a3182b;font-weight:600}input[type=range]{width:100%;height:36px}
+#read{text-align:center}#dots{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:10px 0 18px}#dots i{width:12px;height:12px;border-radius:50%;background:#e4d6c3}#dots i.done{background:#6aa77b}#dots i.now{background:#d1495b;transform:scale(1.35)}
+#sign{height:150px;font-size:96px;line-height:150px}#signText{font-size:20px;height:30px}
+#again{width:min(74vw,300px);height:min(74vw,300px);margin:34px auto 40px;border-radius:50%;border:0;background:#3a1f4d;color:#fff;font-size:24px;font-weight:600;box-shadow:0 0 0 calc(4px + 26px*var(--level,0)) #cdb7dc}#again svg{display:block;width:90px;margin:0 auto 6px}
+table{width:100%;border-collapse:collapse;font-size:16px}td{padding:7px 4px;border-bottom:1px solid #e4d6c3;vertical-align:top}td:last-child{text-align:right;font-weight:600}
+</style></head><body data-state="setup"><main>
+
+<section id="setup"><h1>Amma Reads: one-page test</h1>
+<h2>Language</h2><div class="row" data-set="lang"><button value="ml">Malayalam</button><button value="ta">Tamil</button></div>
+<h2>Phrase length</h2><div class="row" data-set="size"><button value="short">Short</button><button value="medium">Medium</button><button value="long">Long</button></div>
+<h2>Whisper speed</h2><div class="row" data-set="speed"><button value="0.85">Slower</button><button value="1">Normal</button><button value="1.15">Faster</button></div>
+<h2>Pause that ends your turn: <span id="pauseText"></span></h2><input id="pause" type="range" min="400" max="1600" step="50" aria-label="Pause length">
+<p class="soft">Whispers come too early? Make it longer. Feels slow? Make it shorter.</p>
+<h2>Hear the whole page first?</h2><div class="row" data-set="preview"><button value="yes">Yes</button><button value="no">No</button></div>
+<h2>Earphones</h2><div class="row" data-set="phones"><button value="wired">Wired</button><button value="bluetooth">Bluetooth</button></div>
+<input id="file" type="file" accept="image/*" capture="environment" hidden>
+<button id="photo" class="go">📷 Photograph the page</button><button id="ready" class="plain">Use the page without a photo</button>
+<p class="soft">Your voice and photo go to Sarvam, who may keep them for a time. We never save your voice. This test keeps what you said as text, on Gokul's computer only.</p></section>
+
+<section id="check" hidden><h1>Earphones in?</h1><p>You should hear a soft bell <b>only in your ear</b>. If the phone's speaker plays it, plug in your earphones first.</p>
+<button id="bell" class="plain">🔔 Play the bell again</button><button id="hear" class="go">🎧 Yes, only in my ear</button></section>
+
+<section id="ready2" hidden><h1 id="readyTitle"></h1><p id="readyText"></p><button id="begin" class="go">▶ Start reading</button><button id="hearAll" class="plain">👂 Hear the whole page again</button></section>
+
+<section id="read" hidden><div id="dots"></div><div id="sign" aria-hidden="true"></div><div id="signText" aria-live="polite"></div>
+<button id="again"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4.5h4.5"/></svg>Say it again</button>
+<div class="row"><button id="next">⏭ Next</button><button id="stop">✋ Stop</button></div></section>
+
+<section id="done" hidden><h1>Page finished</h1><table id="numbers"></table>
+<h2>How did it sound?</h2><div class="row" data-ask="feel"><button value="reading">Reading to a child</button><button value="between">In between</button><button value="lesson">A lesson</button></div>
+<h2>Did you get lost?</h2><div class="row" data-ask="lost"><button value="no">No</button><button value="yes">Yes</button></div>
+<h2>Anything clumsy?</h2><input id="note" style="width:100%;padding:12px;font:inherit;border:2px solid #d9c8b4;border-radius:12px" maxlength="400">
+<button id="save" class="go">Save and try again</button><div id="missed"></div></section>
+<p id="msg" role="status"></p></main><script type="module" src="/amma/reader.mjs"></script></body></html>

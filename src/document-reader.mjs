@@ -7,7 +7,7 @@ export class ReadError extends Error { constructor(code) { super(code); this.cod
 const REASONS = { 402: "no_credits", 403: "key_rejected", 401: "key_rejected", 429: "busy" };
 
 /** image: PNG bytes. The same job is never paid for twice: a repeat uses the same idempotency key. */
-export async function readImage(image, { key = process.env.SARVAM_API_KEY, send = fetch, waitMs = 1200, limitMs = 90_000 } = {}) {
+export async function readImage(image, { key = process.env.SARVAM_API_KEY, send = fetch, language = "en-IN", waitMs = 1200, limitMs = 90_000 } = {}) {
   if (!key) throw new ReadError("no_key");
   const headers = { "api-subscription-key": key }, end = Date.now() + limitMs;
   const ask = async (url, options = {}) => {
@@ -18,7 +18,7 @@ export async function readImage(image, { key = process.env.SARVAM_API_KEY, send 
   };
   const form = new FormData();
   form.set("file", new Blob([image], { type: "image/png" }), "page.png");
-  form.set("language", "en-IN");
+  form.set("language", language);
   form.set("output_format", "json");
   form.set("content_type", "printed");
   const { job_id: id } = await ask(`${JOBS}/parse`, { method: "POST", body: form, headers: { "Idempotency-Key": randomUUID() } });

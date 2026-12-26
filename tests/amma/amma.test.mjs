@@ -1,0 +1,87 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, existsSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import sharp from "sharp";
+import { Turns } from "../../src/amma/page/turns.mjs";
+import { cut, plainCut, sameWords, storyText, tidy, words } from "../../src/amma/phrases.mjs";
+import { BOOKS } from "../../src/amma/books.mjs";
+import { makeAmma } from "../../src/amma/server.mjs";
+
+/** plan: [milliseconds, loudness] pairs after a whisper ends. Returns what happened and when, in ms. */
+function hear(plan, options) {
+  const t = new Turns(options), out = [];
+  let ms = 0;
+  for (; ms < 1000; ms += 10) t.frame(ms / 1000, 0.002);
+  t.listen();
+  const zero = ms;
+  for (const [n, level] of plan) for (let k = 0; k < n; k += 10, ms += 10) { const w = t.frame(ms / 1000, level); if (w) out.push([w, ms - zero]); }
+  return out;
+}
+const names = (l) => l.map(([w]) => w);
+
+test("silence before she speaks never ends her turn", () => assert.deepEqual(hear([[60_000, 0.002]]), []));
+test("a pause after speaking ends the turn, once", () => {
+  const e = hear([[3000, 0.002], [1500, 0.08], [3000, 0.002]], { pauseMs: 700 });
+  assert.deepEqual(names(e), ["start", "early", "end"]);
+  assert.ok(Math.abs(e[2][1] - 5200) <= 20, String(e[2][1]));
+});
+test("a breath in the middle does not end the turn", () => assert.deepEqual(names(hear([[1000, 0.08], [500, 0.002], [1000, 0.08], [2000, 0.002]], { pauseMs: 700 })), ["start", "early", "again", "early", "end"]));
+test("the pause length is adjustable", () => {
+  const plan = [[1000, 0.08], [900, 0.002], [1000, 0.08], [2000, 0.002]];
+  assert.equal(names(hear(plan, { pauseMs: 700 }))[2], "end");
+  assert.equal(names(hear(plan, { pauseMs: 1200 })).filter((n) => n === "end").length, 1);
+});
+test("a click or a cough is not a turn", () => assert.ok(!names(hear([[500, 0.002], [150, 0.2], [5000, 0.002]])).includes("end")));
+test("a steady fan is not speech", () => {
+  const t = new Turns(); let ms = 0; const out = [];
+  for (; ms < 4000; ms += 10) t.frame(ms / 1000, 0.012);
+  t.listen();
+  for (; ms < 20_000; ms += 10) { const w = t.frame(ms / 1000, 0.012 + (ms % 70 ? 0 : 0.004)); if (w) out.push(w); }
+  assert.deepEqual(out, []);
+});
+
+test("Document AI's own picture description is never read as story", () => {
+  const story = BOOKS.ml.text[0];
+  assert.equal(storyText([{ layout_tag: "image", text: "ചിത്രത്തിൽ ഒരു കൂട്ടം കുട്ടികൾ" }, { layout_tag: "paragraph", text: story }, { layout_tag: "footer", text: "Ammu's Puppy" }, { layout_tag: "paragraph", text: "12" }], BOOKS.ml.script), story.normalize("NFC"));
+});
+test("a phrase list that adds, drops or changes a word is refused", () => {
+  const l = words("ஒரு நாள் பசு கேட்டது. பீமா தூங்கியது.");
+  assert.deepEqual(cut(l, "ஒரு நாள் | பசு கேட்டது. பீமா | தூங்கியது.", "short"), ["ஒரு நாள்", "பசு கேட்டது.", "பீமா தூங்கியது."]);
+  assert.equal(cut(l, "ஒரு நாள் | பசு கேட்டது. | பீமா நன்றாக தூங்கியது.", "short"), null);
+  assert.equal(cut(l, "ஒரு நாள் | பசு கேட்டது.", "short"), null);
+  assert.equal(cut(l, null, "short"), null);
+  assert.deepEqual(cut(words("എൻറ്റെ നായ ഓടി."), "എന്റെ നായ | ഓടി.", "short"), ["എൻറ്റെ നായ ഓടി."]);
+});
+test("cutting by code keeps every word, in every size and both books", () => {
+  for (const b of Object.values(BOOKS)) for (const s of ["short", "medium", "long"]) { const l = words(b.text.join(" ")); assert.equal(tidy(l, plainCut(l, s), s).join(" "), l.join(" ")); }
+});
+test("two readings that differ are noticed", () => {
+  assert.equal(sameWords("ഒരു നായ.", "ഒരു നായ"), 1);
+  for (const w of ["എൻറ്റെ", "എൻ്റെ", "എൻറെ"]) assert.equal(sameWords(w, "എന്റെ"), 1, w);
+  assert.ok(sameWords(BOOKS.ta.text[0], BOOKS.ta.text[0].replace("மிகவும்", "கொஞ்சம்")) < 0.95);
+});
+
+const photo = () => sharp({ create: { width: 600, height: 800, channels: 3, background: "#fff" } }).jpeg().toBuffer();
+async function withServer(api, limit, work) {
+  const dir = pathToFileURL(mkdtempSync(join(tmpdir(), "amma-")) + "/"), s = makeAmma({ key: "abc", dir, limit, api });
+  await new Promise((r) => s.listen(0, "127.0.0.1", r));
+  const go = (p, body, key = "abc") => fetch(`http://127.0.0.1:${s.address().port}${p}`, { method: "POST", body, headers: { "x-key": key } }).then(async (r) => [r.status, await r.json()]);
+  try { await work(go, dir, s); } finally { s.close(); s.closeAllConnections(); }
+}
+const fake = { readImage: async () => [{ layout_tag: "paragraph", text: BOOKS.ml.text.join("\n") }], markPhrases: async () => null, whisper: async () => Buffer.alloc(100), speechToText: async () => "ശങ്കർ", meaningKept: async () => 0.9 };
+
+test("photo to phrases to meaning, and her voice is never written down", () => withServer(fake, 9, async (go, dir) => {
+  const [s, p] = await go("/amma/page?lang=ml", await photo());
+  assert.equal(s, 200); assert.equal(p.printed, 1);
+  const [, made] = await go(`/amma/prepare?page=${p.page}&size=short`);
+  assert.ok(made.phrases.length >= 10); assert.equal(made.by, "code"); assert.equal(made.text, undefined);
+  const before = readdirSync(dir, { recursive: true }).length;
+  assert.deepEqual((await go(`/amma/heard?page=${p.page}&size=short&i=0`, Buffer.alloc(40_000)))[1].kept, 0.9);
+  assert.equal(readdirSync(dir, { recursive: true }).length, before);
+}));
+test("two readings that disagree ask for another photo", () => { let n = 0; return withServer({ ...fake, readImage: async () => [{ layout_tag: "paragraph", text: BOOKS.ml.text[n++ ? 1 : 0] }] }, 9, async (go) => assert.deepEqual(await go("/amma/page?lang=ml", await photo()), [422, { error: "unclear_photo" }])); });
+test("the credit limit stops a request before it is sent", () => { let called = 0; return withServer({ ...fake, readImage: async () => { called++; return []; } }, 0.5, async (go) => { assert.equal((await go("/amma/page?lang=ml", await photo()))[1].error, "test_limit"); assert.equal(called, 0); }); });
+test("a stranger without the link's key can't spend credits", () => withServer(fake, 9, async (go) => assert.equal((await go("/amma/ready-page?lang=ml", "", "nope"))[0], 403)));
