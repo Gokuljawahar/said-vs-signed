@@ -91,7 +91,7 @@ export function makeAmma({ key, dir = DIR, limit = 9.5, api = { readImage, speec
       const c = url.pathname.match(/^\/amma\/clip\/([0-9a-f]{16})$/);
       if (req.method === "GET" && c && existsSync(new URL(`clips/${c[1]}.wav`, dir))) return send(200, "audio/wav", readFileSync(new URL(`clips/${c[1]}.wav`, dir)));
       if (route === "POST /amma/heard") return reply(200, await heard(await body(1_000_000), q.get("page"), size, Number(q.get("i"))));
-      if (route === "POST /amma/run") { appendFileSync(new URL("runs.jsonl", dir), JSON.stringify({ at: new Date().toISOString(), ...JSON.parse(await body(200_000)) }) + "\n"); return reply(200, { spent: wallet.spent, limit }); }
+      if (route === "POST /amma/run") { appendFileSync(new URL("runs.jsonl", dir), JSON.stringify({ at: new Date().toISOString(), ...JSON.parse(await body(200_000)) }) + "\n"); return reply(200, { spent: wallet.spent, limit, runs: readFileSync(new URL("runs.jsonl", dir), "utf8").trim().split("\n").length }); }
       throw new Refused(404, "not_found");
     } catch (e) {
       if (!(e instanceof Refused)) console.error("request failed:", e.code ?? e.name);

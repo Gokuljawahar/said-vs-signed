@@ -129,12 +129,16 @@ function whisperPhrase(i, why) {
   if (why === "missed") row.missedRepeat++;
   [...$("dots").children].forEach((d, k) => { d.className = k < i ? "done" : k === i ? "now" : ""; });
   document.body.dataset.phrase = i; sign("whisper");
+  row.whisperMs = Math.round(clips[i].duration * 1000);
   const audible = play(clips[i], () => { if (now !== row || !run) return; row.whisperEnd = ctx.currentTime; turns.listen(); sign("waiting"); });
   if (lastVoice) { const gap = Math.round((audible - lastVoice) * 1000); if (why === "next") row.gap = gap; else row.repeatGap = gap; }
 }
 function finished(t) {
   const turn = now, check = turn.check ?? askMeaning(turn, t);
   turn.spokeMs = Math.round((turns.lastVoice - turns.startedAt) * 1000);
+  // What the child hears between two phrases: her pause, the whisper, any repeat she asked for, and her reaction time
+  if (run.lastTalk !== null && turn.silence === undefined) turn.silence = Math.round((turns.startedAt - run.lastTalk) * 1000);
+  run.lastTalk = turns.lastVoice;
   turn.verdictInTime = Boolean(check.result);
   turn.judging = check.done.then(() => { const r = check.result; Object.assign(turn, { phrase: r.phrase, heard: r.heard, kept: r.kept, error: r.error }); });
   // Only before the next whisper has begun, and only once. After that the story goes on.
@@ -153,7 +157,7 @@ async function playAll() {
 }
 function toStart(heardIt) { playAll.turn = null; hush(); show("ready2"); set.heardIt ||= heardIt; $("readyTitle").textContent = "Ready"; $("readyText").textContent = "Listen, then say it your way. The next whisper comes when you pause."; }
 function startRun() {
-  run = { lang: set.lang, size: set.size, speed: Number(set.speed), pauseMs: set.pause, previewed: Boolean(set.heardIt), phones: set.phones, photo: page.ready ? "none" : { agree: page.agree, printed: page.printed }, cutBy: page.by, leak, outputLatencyMs: Math.round(late() * 1000), asked: 0, phrases: [] };
+  run = { lang: set.lang, size: set.size, speed: Number(set.speed), pauseMs: set.pause, previewed: Boolean(set.heardIt), phones: set.phones, photo: page.ready ? "none" : { agree: page.agree, printed: page.printed }, cutBy: page.by, leak, outputLatencyMs: Math.round(late() * 1000), asked: 0, lastTalk: null, phrases: [] };
   turns.pauseMs = set.pause; turns.earlyMs = Math.min(350, set.pause - 100);
   $("dots").replaceChildren(...clips.map(() => document.createElement("i"))); $("again").hidden = $("next").hidden = false;
   show("read"); navigator.wakeLock?.request("screen").then((l) => { lock = l; }, () => {});
@@ -168,9 +172,10 @@ async function endRun(whole) {
   const judged = r.phrases.filter((p) => typeof p.kept === "number");
   r.phrases = r.phrases.map(({ check, judging, whisperEnd, ...p }) => p);
   r.gap = { usual: mid(r.phrases.map((p) => p.gap)), longest: Math.max(0, ...r.phrases.map((p) => p.gap ?? 0)) };
+  r.silence = { usual: mid(r.phrases.map((p) => p.silence)), longest: Math.max(0, ...r.phrases.map((p) => p.silence ?? 0)) };
   r.kept = judged.filter((p) => p.kept >= MISSED).length; r.judged = judged.length;
   r.repeatsByButton = r.phrases.reduce((n, p) => n + p.asked, 0); r.repeatsForMiss = r.phrases.reduce((n, p) => n + p.missedRepeat, 0); r.skips = r.phrases.filter((p) => p.skipped).length;
-  const rows = [["Usual gap before the next whisper", r.gap.usual === null ? "–" : `${(r.gap.usual / 1000).toFixed(2)} s`], ["Longest gap", `${(r.gap.longest / 1000).toFixed(2)} s`], ["Phrases that kept their meaning", `${r.kept} of ${r.judged}`], ["You asked again", r.repeatsByButton], ["Repeated after a miss", r.repeatsForMiss], ["Skipped", r.skips], ["Earphones", r.phones]];
+  const rows = [["Usual gap before the next whisper", r.gap.usual === null ? "–" : `${(r.gap.usual / 1000).toFixed(2)} s`], ["Longest gap", `${(r.gap.longest / 1000).toFixed(2)} s`], ["Silence your child hears, usual", r.silence.usual === null ? "–" : `${(r.silence.usual / 1000).toFixed(1)} s`], ["Silence your child hears, longest", `${(r.silence.longest / 1000).toFixed(1)} s`], ["Phrases that kept their meaning", `${r.kept} of ${r.judged}`], ["You asked again", r.repeatsByButton], ["Repeated after a miss", r.repeatsForMiss], ["Skipped", r.skips], ["Earphones", r.phones]];
   $("numbers").replaceChildren(...rows.map((x) => { const tr = document.createElement("tr"); tr.append(...x.map((c) => Object.assign(document.createElement("td"), { textContent: c }))); return tr; }));
   $("missed").replaceChildren(...judged.filter((p) => p.kept < MISSED).map((p) => Object.assign(document.createElement("p"), { className: "soft", textContent: `Lost: ${p.phrase} → heard: ${p.heard || "nothing"}` })));
   document.body.dataset.result = JSON.stringify(r); say(""); endRun.last = r; answers = {}; drawAnswers();
@@ -178,9 +183,18 @@ async function endRun(whole) {
 let answers = {};
 const drawAnswers = () => { for (const row of document.querySelectorAll("[data-ask]")) for (const b of row.children) b.setAttribute("aria-pressed", String(answers[row.dataset.ask] === b.value)); };
 for (const row of document.querySelectorAll("[data-ask]")) row.onclick = (e) => { const b = e.target.closest("button"); if (b) { answers[row.dataset.ask] = b.value; drawAnswers(); } };
+// A result that can't be sent stays on the phone and goes with the next one
+const unsent = () => JSON.parse(localStorage.getItem("amma-unsent") ?? "[]"), keep = (list) => localStorage.setItem("amma-unsent", JSON.stringify(list));
+async function sendAll() {
+  let d = null;
+  for (let list = unsent(); list.length; list = unsent()) { d = await api("/amma/run", JSON.stringify(list[0])); keep(unsent().slice(1)); }
+  return d;
+}
 $("save").onclick = async () => {
   if (!endRun.last) return;
-  try { const d = await api("/amma/run", JSON.stringify({ ...endRun.last, ...answers, note: $("note").value })); endRun.last = null; $("note").value = ""; show("setup"); say(`Saved. About ${d.spent.toFixed(1)} of ${d.limit} credits used in this test.`); } catch (e) { say(e.message, true); }
+  const { lastTalk, ...result } = endRun.last;
+  keep([...unsent(), { id: crypto.randomUUID(), ...result, ...answers, note: $("note").value }]); endRun.last = null; $("note").value = ""; show("setup");
+  try { const d = await sendAll(); say(`✓ Saved on the computer (${d.runs} so far). About ${d.spent.toFixed(1)} of ${d.limit} credits used.`); } catch { say("The computer can't be reached. Your result is safe on this phone and will be sent when you reopen this page.", true); }
 };
 
 // Getting ready
@@ -208,3 +222,4 @@ $("begin").onclick = startRun; $("hearAll").onclick = playAll;
 navigator.mediaDevices?.addEventListener("devicechange", () => { if (["read", "ready2"].includes(document.body.dataset.state) && clips.length) { playAll.turn = null; hush(); turns.stop(); run = now = null; checkPhones(); say("Your earphones changed, so we stopped.", true); } });
 document.addEventListener("visibilitychange", () => { if (document.hidden) hush(); else if (run && now) whisperPhrase(now.i, "back"); });
 drawSettings();
+if (unsent().length) sendAll().then(() => say("✓ Your earlier results have now been saved."), () => {});
