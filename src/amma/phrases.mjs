@@ -31,7 +31,7 @@ export function plainCut(list, size) {
   for (let start = 0; start < list.length;) {
     let end = Math.min(start + max, list.length);
     for (let i = start; i < end; i++) if (ENDS.test(list[i])) { end = i + 1; break; }
-    if (!ENDS.test(list[end - 1])) for (let i = end - 1; i >= start + min - 1; i--) if (PAUSES.test(list[i])) { end = i + 1; break; }
+    if (!ENDS.test(list[end - 1]) || end - start > (min + max) / 2) for (let i = end - 1; i >= start + min - 1; i--) if (PAUSES.test(list[i])) { end = i + 1; break; }
     out.push(end); start = end;
   }
   return out;
