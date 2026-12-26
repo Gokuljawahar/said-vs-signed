@@ -5,9 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import sharp from "sharp";
-import { Turns } from "../../src/amma/page/turns.mjs";
+import { Telling, Turns } from "../../src/amma/page/turns.mjs";
 import { cut, plainCut, sameWords, storyText, tidy, words } from "../../src/amma/phrases.mjs";
 import { BOOKS } from "../../src/amma/books.mjs";
+import { STORY, partsOf } from "../../src/amma/story.mjs";
 import { makeAmma } from "../../src/amma/server.mjs";
 
 /** plan: [milliseconds, loudness] pairs after a whisper ends. Returns what happened and when, in ms. */
@@ -85,3 +86,37 @@ test("photo to phrases to meaning, and her voice is never written down", () => w
 test("two readings that disagree ask for another photo", () => { let n = 0; return withServer({ ...fake, readImage: async () => [{ layout_tag: "paragraph", text: BOOKS.ml.text[n++ ? 1 : 0] }] }, 9, async (go) => assert.deepEqual(await go("/amma/page?lang=ml", await photo()), [422, { error: "unclear_photo" }])); });
 test("the credit limit stops a request before it is sent", () => { let called = 0; return withServer({ ...fake, readImage: async () => { called++; return []; } }, 0.5, async (go) => { assert.equal((await go("/amma/page?lang=ml", await photo()))[1].error, "test_limit"); assert.equal(called, 0); }); });
 test("a stranger without the link's key can't spend credits", () => withServer(fake, 9, async (go) => assert.equal((await go("/amma/ready-page?lang=ml", "", "nope"))[0], 403)));
+
+/** plan: [milliseconds, loudness] pairs. Returns the pieces sent, the unbroken stretches and when she first spoke. */
+function tellIt(plan) {
+  const room = new Turns(), t = new Telling(room), pieces = [];
+  let ms = 0;
+  for (; ms < 1000; ms += 10) room.learnRoom(0.002);
+  for (const [n, level] of plan) for (let k = 0; k < n; k += 10, ms += 10) { const p = t.frame(ms / 1000, level); if (p) pieces.push(p); }
+  const last = t.finish(ms / 1000);
+  return { pieces: last ? [...pieces, last] : pieces, stretches: t.stretches, first: t.first };
+}
+test("a storyteller's long pause never ends the picture", () => {
+  const r = tellIt([[4000, 0.002], [5000, 0.08], [20_000, 0.002], [3000, 0.08], [500, 0.002]]);
+  assert.equal(r.stretches.length, 2); assert.equal(r.pieces.length, 2); assert.ok(Math.abs(r.first - 5) < 0.2);
+  assert.ok(r.pieces[0].to - r.pieces[0].from < 6, "a long silence isn't sent or paid for");
+});
+test("short breaths don't break a stretch of speech", () => assert.equal(tellIt([[3000, 0.08], [600, 0.002], [3000, 0.08], [500, 0.002]]).stretches.length, 1));
+test("a telling longer than Sarvam's 30 seconds is sent in pieces, with nothing lost", () => {
+  const { pieces } = tellIt([[70_000, 0.08], [500, 0.002]]);
+  assert.equal(pieces.length, 3); assert.ok(pieces.every((p) => p.to - p.from < 28));
+  for (let i = 1; i < pieces.length; i++) assert.ok(pieces[i].from <= pieces[i - 1].to);
+});
+test("silence sends nothing", () => assert.deepEqual(tellIt([[60_000, 0.002]]).pieces, []));
+test("the story's parts keep every word, in order, with 1 to 3 sentences each", () => {
+  const parts = partsOf(STORY.pages);
+  assert.equal(parts.length, 11); assert.equal(parts.map((p) => p.text).join(" "), STORY.pages.join(" "));
+  const long = partsOf(["A b. C d. E f. G h. I j. K l. M n."]);
+  assert.deepEqual(long.map((p) => (p.text.match(/\./g) ?? []).length), [3, 2, 2]); assert.ok(long.every((p) => p.picture === 1));
+});
+test("events the story doesn't tell are dropped, and a phrase never crosses a picture", () => withServer({ ...fake, listEvents: async () => [{ part: 1, event: "true" }, { part: 2, event: "made up" }], askQuestion: async () => "?", eventsIn: async (_, e) => e.map((x) => (x === "true" ? 0.9 : 0.1)) }, 9, async (go) => {
+  const [s, d] = await go("/amma/story");
+  assert.equal(s, 200); assert.deepEqual(d.events, [{ part: 0, event: "true" }]);
+  assert.deepEqual([...new Set(d.phrases.map((p) => p.part))], [...Array(11).keys()]);
+  assert.deepEqual((await go("/amma/came", JSON.stringify({ text: "x", ids: [0] })))[1].kept, [0.9]);
+}));

@@ -1,5 +1,5 @@
 // The phone's side. Whispers are fetched before reading starts, so no turn ever waits for the network.
-import { Turns } from "/amma/turns.mjs";
+import { Telling, Turns } from "/amma/turns.mjs";
 
 const $ = (id) => document.getElementById(id), key = location.hash.slice(1);
 const saved = JSON.parse(localStorage.getItem("amma") ?? "{}");
@@ -16,6 +16,9 @@ async function api(path, body) {
   if (!r.ok) throw new Error(ERR[d.error] ?? `Something went wrong (${d.error ?? r.status}).`);
   return d;
 }
+
+// Speed, pause and earphones apply to every test, so they sit outside the older test's box
+for (const el of [...document.querySelectorAll('details > *')]) if (el.matches('[data-set=speed],[data-set=phones],#pause') || /speed|Pause that|Earphones/.test(el.tagName === 'H2' ? el.textContent : '') || /Whispers come too early/.test(el.textContent) && el.tagName === 'P') $('shared').append(el);
 
 // Settings
 function drawSettings() {
@@ -91,11 +94,19 @@ function hearFrame(f) {
   frames.push(f); if (frames.length > 4000) frames.shift();
   if (document.body.dataset.state === "check") bellPeak = Math.max(bellPeak, f.level);
   $("again").style.setProperty("--level", turns.state === "speaking" ? Math.min(1, f.level * 8).toFixed(2) : 0);
+  if (tell) {
+    const piece = tell.frame(f.t, f.level), part = run.parts[run.at];
+    $("again").style.setProperty("--level", tell.from === null ? 0 : Math.min(1, f.level * 8).toFixed(2));
+    if (tell.first !== null && part.silence === undefined) part.silence = Math.round((tell.first - run.lastTalk) * 1000);
+    if (tell.last !== null) run.lastTalk = tell.last;
+    if (piece) hearPiece(run.at, piece);
+    return;
+  }
   if (now && turns.state === "off" && playing && f.level >= turns.startAt) now.over += 10;
   const what = turns.frame(f.t, f.level);
   if (!what || !now) return;
   if (what === "start") { now.waited = Math.round((turns.startedAt - now.whisperEnd) * 1000); sign("speaking"); }
-  if (what === "early") now.check = askMeaning(now, f.t);
+  if (what === "early" && !run.story) now.check = askMeaning(now, f.t);
   if (what === "again") { now.check = null; now.breaths++; }
   if (what === "end") finished(f.t);
 }
@@ -121,6 +132,7 @@ function askMeaning(turn, upTo) {
 const SIGN = { whisper: ["👂", "Listen"], waiting: ["🗣️", "Your turn. Take your time."], speaking: ["🗣️", ""], end: ["🌙", ""] };
 function sign(s) { $("sign").textContent = SIGN[s][0]; $("signText").textContent = SIGN[s][1]; document.body.dataset.turn = s; }
 function whisperPhrase(i, why) {
+  if (run.story) showPicture(page.phrases[i].part);
   const lastVoice = why === "next" || why === "missed" ? turns.lastVoice : null;
   turns.stop();
   const row = run.phrases[i] ??= { i, words: page.phrases[i].words, gap: null, asked: 0, missedRepeat: 0, skipped: false, over: 0, breaths: 0 };
@@ -134,20 +146,100 @@ function whisperPhrase(i, why) {
   if (lastVoice) { const gap = Math.round((audible - lastVoice) * 1000); if (why === "next") row.gap = gap; else row.repeatGap = gap; }
 }
 function finished(t) {
-  const turn = now, check = turn.check ?? askMeaning(turn, t);
+  const turn = now, check = run.story ? { done: Promise.resolve(), result: null } : turn.check ?? askMeaning(turn, t);
   turn.spokeMs = Math.round((turns.lastVoice - turns.startedAt) * 1000);
   // What the child hears between two phrases: her pause, the whisper, any repeat she asked for, and her reaction time
   if (run.lastTalk !== null && turn.silence === undefined) turn.silence = Math.round((turns.startedAt - run.lastTalk) * 1000);
   run.lastTalk = turns.lastVoice;
   turn.verdictInTime = Boolean(check.result);
+  if (run.story) {
+    const part = page.phrases[turn.i].part, next = page.phrases[turn.i + 1];
+    hearPiece(part, { from: turns.startedAt - 0.25, to: turns.lastVoice + 0.3 });
+    if (next?.part !== part) checkPart(part);
+    return next ? whisperPhrase(turn.i + 1, "next") : endStory(true);
+  }
   turn.judging = check.done.then(() => { const r = check.result; Object.assign(turn, { phrase: r.phrase, heard: r.heard, kept: r.kept, error: r.error }); });
   // Only before the next whisper has begun, and only once. After that the story goes on.
   if (check.result && !check.result.error && check.result.kept < MISSED && !turn.missedRepeat) return whisperPhrase(turn.i, "missed");
   if (turn.i + 1 < clips.length) whisperPhrase(turn.i + 1, "next"); else endRun(true);
 }
-$("again").onclick = () => now && whisperPhrase(now.i, "button");
-$("next").onclick = () => { if (!now) return; now.skipped = true; if (now.i + 1 < clips.length) whisperPhrase(now.i + 1, "skip"); else endRun(true); };
+$("again").onclick = () => { if (run?.story === "picture") playPart("button"); else if (now) whisperPhrase(now.i, "button"); };
+$("next").onclick = () => { if (!now) return; now.skipped = true; if (run.story && page.phrases[now.i + 1]?.part !== page.phrases[now.i].part) checkPart(page.phrases[now.i].part); if (now.i + 1 < clips.length) whisperPhrase(now.i + 1, "skip"); else endRun(true); };
 $("stop").onclick = () => endRun(false);
+
+// The whole story, told in one of two ways
+let tell = null, playTurn = null;
+const EVENT_KEPT = 0.5; // fixed before the test
+function showPicture(part) { const src = `/story/${page.pictures[part]}.jpg`; if (!$("picture").src.endsWith(src)) $("picture").src = src; }
+/** Sends one stretch of sound to become words, while she carries on. */
+function hearPiece(part, { from, to }) {
+  run.parts[part].pieces.push(api("/amma/told", wav(from, to)).then((d) => d.said, (e) => { run && (run.unheard = e.message); return null; }));
+}
+const came = (text, ids) => api("/amma/came", JSON.stringify({ text, ids })).then((d) => d.kept);
+/** Looks for this part's events in what she said, in the background. Nothing on the screen changes. */
+function checkPart(i) {
+  const part = run.parts[i], ids = page.events.flatMap((e, k) => (e.part === i ? [k] : []));
+  part.checking = Promise.all(part.pieces).then(async (said) => { part.lost = said.filter((s) => s === null).length; part.said = said.filter(Boolean).join(" "); part.kept = ids.length && part.said ? await came(part.said, ids).catch(() => null) : null; });
+}
+async function playPart(why) {
+  const mine = (playTurn = {}), i = run.at, part = run.parts[i];
+  restTelling();
+  if (why === "button") part.asked++;
+  now = null; turns.stop(); showPicture(i); sign("whisper"); $("signText").textContent = "Listen. Let your child look at the picture."; $("nextPicture").disabled = true;
+  [...$("dots").children].forEach((d, k) => { d.className = k < i ? "done" : k === i ? "now" : ""; }); document.body.dataset.phrase = i;
+  for (const [k, p] of page.phrases.entries()) {
+    if (p.part !== i) continue;
+    await new Promise((r) => play(clips[k], r));
+    await new Promise((r) => setTimeout(r, p.ends ? 350 : 80));
+    if (playTurn !== mine) return;
+  }
+  tell = new Telling(turns); sign("waiting"); $("signText").textContent = "Tell it your way. Tap when you're ready."; $("nextPicture").disabled = false;
+}
+function restTelling() {
+  if (!tell) return;
+  const piece = tell.finish(ctx.currentTime); run.parts[run.at].stretches.push(...tell.stretches); tell = null;
+  if (piece) hearPiece(run.at, piece);
+}
+$("nextPicture").onclick = () => { if (!tell) return; restTelling(); checkPart(run.at); if (++run.at < run.parts.length) playPart("next"); else endStory(true); };
+
+async function getStory(how) {
+  try {
+    say("Getting your microphone…"); await openMic();
+    say("Getting the story ready…"); page = await api("/amma/story"); page.story = how;
+    clips = await Promise.all(page.phrases.map((p) => loadClip(p.clip))); page.pictures.forEach((n) => { new Image().src = `/story/${n}.jpg`; });
+    set.heardIt = false; checkPhones();
+  } catch (e) { say(e.name === "NotAllowedError" ? "The microphone is blocked. Allow it for this site, then try again." : e.message, true); }
+}
+$("byPicture").onclick = () => getStory("picture"); $("byPhrase").onclick = () => getStory("phrase");
+function startStory() {
+  Object.assign(run, { story: page.story, id: page.id, size: "medium", photo: "none", at: 0, lastTalk: ctx.currentTime, parts: page.pictures.map(() => ({ pieces: [], stretches: [], asked: 0 })) });
+  const picture = page.story === "picture";
+  $("dots").replaceChildren(...(picture ? page.pictures : clips).map(() => document.createElement("i")));
+  $("next").hidden = picture; $("nextPicture").hidden = !picture; $("nextPicture").disabled = true;
+  if (picture) playPart("first"); else whisperPhrase(0, "first");
+}
+async function endStory(whole) {
+  if (tell) restTelling();
+  const r = run; playTurn = null;
+  r.parts.forEach((p, i) => { if (!p.checking && p.pieces.length) checkPart(i); });
+  run = now = null; turns.stop(); hush(); lock?.release(); lock = null;
+  r.wholePage = whole; show("done"); $("numbers").replaceChildren(); $("events").replaceChildren(); $("missed").replaceChildren(); say("Listening back to your story…");
+  await Promise.all(r.parts.map((p) => p.checking));
+  const score = page.events.map((e, k) => { const p = r.parts[e.part], at = page.events.flatMap((x, j) => (x.part === e.part ? [j] : [])).indexOf(k); return p.kept?.[at] ?? 0; });
+  const all = r.parts.map((p) => p.said).filter(Boolean).join(" "), left = score.flatMap((s, k) => (s < EVENT_KEPT ? [k] : []));
+  if (left.length && all) await came(all, left).then((k) => left.forEach((id, j) => { score[id] = Math.max(score[id], k[j]); }), (e) => { r.unheard = e.message; }); // she may have told it with another picture
+  const mid = (a) => { const s = a.filter((x) => typeof x === "number").sort((x, y) => x - y); return s.length ? s[Math.floor((s.length - 1) / 2)] : null; }, most = (a) => Math.max(0, ...a.filter((x) => typeof x === "number"));
+  const phrases = r.phrases.map(({ check, judging, whisperEnd, ...p }) => p), silences = r.story === "picture" ? r.parts.map((p) => p.silence) : phrases.map((p) => p.silence), stretches = r.story === "picture" ? r.parts.flatMap((p) => p.stretches) : phrases.map((p) => p.spokeMs);
+  const spoken = stretches.reduce((a, b) => a + (b ?? 0), 0), quiet = silences.reduce((a, b) => a + (b ?? 0), 0);
+  const events = page.events.map((e, k) => ({ ...e, score: score[k], kept: score[k] >= EVENT_KEPT }));
+  const result = { ...r, phrases, parts: r.parts.map(({ pieces, checking, ...p }) => p), silence: { usual: mid(silences), longest: most(silences), total: quiet }, speaking: { usual: mid(stretches), longest: most(stretches), total: spoken }, events, eventsKept: events.filter((e) => e.kept).length, asks: r.story === "picture" ? r.parts.reduce((n, p) => n + p.asked, 0) : phrases.reduce((n, p) => n + p.asked, 0) };
+  const s = (ms) => (ms === null ? "–" : `${(ms / 1000).toFixed(1)} s`), unit = r.story === "picture" ? "picture" : "phrase";
+  const rows = [["Way of telling", r.story === "picture" ? "One picture at a time" : "Phrase by phrase"], [`Silence before each ${unit}, usual`, s(result.silence.usual)], ["Longest silence", s(result.silence.longest)], ["You spoke without a break, usual", s(result.speaking.usual)], ["Longest without a break", s(result.speaking.longest)], ["Main events that came through", `${result.eventsKept} of ${events.length}`], ["You asked again", result.asks], ["Earphones", r.phones]];
+  $("numbers").replaceChildren(...rows.map((x) => { const tr = document.createElement("tr"); tr.append(...x.map((c) => Object.assign(document.createElement("td"), { textContent: c }))); return tr; }));
+  const list = (title, items) => { if (!items.length) return []; const ul = document.createElement("ul"); ul.append(...items.map((e) => Object.assign(document.createElement("li"), { textContent: e.event }))); return [Object.assign(document.createElement("h2"), { textContent: title }), ul]; };
+  $("events").replaceChildren(...list("✓ Your child heard", events.filter((e) => e.kept)), ...list("For another time", events.filter((e) => !e.kept)), Object.assign(document.createElement("h2"), { textContent: "Ask your child" }), Object.assign(document.createElement("p"), { textContent: page.question }), Object.assign(document.createElement("p"), { className: "soft", textContent: page.credit }));
+  document.body.dataset.result = JSON.stringify(result); say(r.unheard ? `Some of your telling couldn't be checked: ${r.unheard}` : "", Boolean(r.unheard)); endRun.last = result; answers = {}; drawAnswers();
+}
 
 async function playAll() {
   show("read"); sign("whisper"); $("signText").textContent = "The whole page, just for you"; $("again").hidden = $("next").hidden = true;
@@ -155,15 +247,17 @@ async function playAll() {
   for (const c of clips) { await new Promise((r) => play(c, r)); await new Promise((r) => setTimeout(r, 250)); if (playAll.turn !== mine) return; }
   toStart(true);
 }
-function toStart(heardIt) { playAll.turn = null; hush(); show("ready2"); set.heardIt ||= heardIt; $("readyTitle").textContent = "Ready"; $("readyText").textContent = "Listen, then say it your way. The next whisper comes when you pause."; }
+function toStart(heardIt) { playAll.turn = null; hush(); show("ready2"); set.heardIt ||= heardIt; $("readyTitle").textContent = "Ready"; $("hearAll").hidden = Boolean(page.story); $("readyText").textContent = page.story === "picture" ? "For each picture, listen to the whole part while your child looks. Then tell it in your own words, as long as you like. Tap Next picture when you have finished." : "Listen, then say it your way. The next whisper comes when you pause."; }
 function startRun() {
   run = { lang: set.lang, size: set.size, speed: Number(set.speed), pauseMs: set.pause, previewed: Boolean(set.heardIt), phones: set.phones, photo: page.ready ? "none" : { agree: page.agree, printed: page.printed }, cutBy: page.by, leak, outputLatencyMs: Math.round(late() * 1000), asked: 0, lastTalk: null, phrases: [] };
   turns.pauseMs = set.pause; turns.earlyMs = Math.min(350, set.pause - 100);
   $("dots").replaceChildren(...clips.map(() => document.createElement("i"))); $("again").hidden = $("next").hidden = false;
   show("read"); navigator.wakeLock?.request("screen").then((l) => { lock = l; }, () => {});
-  whisperPhrase(0, "first");
+  document.body.classList.toggle("story", Boolean(page.story)); $("picture").hidden = !page.story; $("nextPicture").hidden = true; $("events").replaceChildren();
+  if (page.story) startStory(); else whisperPhrase(0, "first");
 }
 async function endRun(whole) {
+  if (run?.story) return endStory(whole);
   if (!run) { toStart(false); return; }
   const r = run; run = now = null; turns.stop(); hush(); lock?.release(); lock = null; sign("end");
   r.wholePage = whole; show("done"); $("numbers").replaceChildren(); say("Checking the last phrase…");
@@ -216,10 +310,10 @@ function bell() {
 }
 function checkPhones() { show("check"); bellPeak = 0; const quiet = turns.floor; setTimeout(() => { bell(); setTimeout(() => { leak = { room: +quiet.toFixed(4), withBell: +bellPeak.toFixed(4) }; }, 1300); }, 400); }
 $("bell").onclick = bell;
-$("hear").onclick = () => (set.preview === "yes" ? playAll() : toStart(false));
+$("hear").onclick = () => (set.preview === "yes" && !page.story ? playAll() : toStart(false));
 $("begin").onclick = startRun; $("hearAll").onclick = playAll;
 // Earphones pulled out: stop at once, before the phone's speaker can talk to the child
-navigator.mediaDevices?.addEventListener("devicechange", () => { if (["read", "ready2"].includes(document.body.dataset.state) && clips.length) { playAll.turn = null; hush(); turns.stop(); run = now = null; checkPhones(); say("Your earphones changed, so we stopped.", true); } });
-document.addEventListener("visibilitychange", () => { if (document.hidden) hush(); else if (run && now) whisperPhrase(now.i, "back"); });
+navigator.mediaDevices?.addEventListener("devicechange", () => { if (["read", "ready2"].includes(document.body.dataset.state) && clips.length) { playAll.turn = playTurn = tell = null; hush(); turns.stop(); run = now = null; checkPhones(); say("Your earphones changed, so we stopped.", true); } });
+document.addEventListener("visibilitychange", () => { if (document.hidden) hush(); else if (run?.story === "picture" && !tell) playPart("back"); else if (run && now) whisperPhrase(now.i, "back"); });
 drawSettings();
 if (unsent().length) sendAll().then(() => say("✓ Your earlier results have now been saved."), () => {});

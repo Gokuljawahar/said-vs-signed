@@ -7,7 +7,7 @@ export class Turns {
   /** Call when a whisper has finished. Silence from here on never ends the turn until she has spoken. */
   listen() { this.state = "waiting"; this.loud = []; this.voiced = 0; }
   stop() { this.state = "off"; }
-  #learnRoom(level) {
+  learnRoom(level) {
     this.recent.push(level);
     if (this.recent.length > 300) this.recent.shift();
     if (this.recent.length >= 30 && this.recent.length % 10 === 0 || this.recent.length === 300) this.floor = [...this.recent].sort((a, b) => a - b)[Math.floor(this.recent.length * 0.1)];
@@ -15,7 +15,7 @@ export class Turns {
   }
   /** t: time of this frame in seconds. Returns "start", "early" (a short quiet, maybe a breath), "again" (it was a breath), "end" or null. */
   frame(t, level) {
-    this.#learnRoom(level);
+    this.learnRoom(level);
     if (this.state === "off") return null;
     if (this.state === "waiting") {
       this.loud.push(level >= this.startAt ? 1 : 0);
@@ -37,4 +37,27 @@ export class Turns {
     if (!this.early && quiet >= this.earlyMs && this.voiced >= SPOKEN_MS) { this.early = true; return "early"; }
     return null;
   }
+}
+
+/** Follows a longer telling. It never decides that she has finished: only her tap does. It notes her unbroken stretches of speech
+ *  (a pause of a second breaks one) and says when a piece of sound is ready to be sent, always at a pause if there is one. */
+export class Telling {
+  constructor(room, { breakMs = 1000, sendMs = 1200, mostMs = 27_000 } = {}) { Object.assign(this, { room, breakMs, sendMs, mostMs, loud: [], first: null, last: null, piece: null, stretches: [], from: null }); }
+  /** Returns { from, to } when a piece should be sent, otherwise null. */
+  frame(t, level) {
+    this.room.learnRoom(level);
+    const start = this.room.startAt;
+    this.loud.push(level >= start ? 1 : 0); if (this.loud.length > 20) this.loud.shift();
+    const speaking = this.from !== null && level >= start * 0.5, begins = this.from === null && this.loud.reduce((a, b) => a + b, 0) * FRAME_MS >= START_MS;
+    if (begins) { this.from = t - 0.2; this.first ??= this.from; this.piece ??= this.from; }
+    if (begins || speaking) this.last = t;
+    if (this.from !== null && (t - this.last) * 1000 >= this.breakMs) this.#rest();
+    if (this.piece === null) return null;
+    const quiet = (t - this.last) * 1000, long = (t - this.piece) * 1000;
+    return long >= this.mostMs || (quiet >= this.sendMs && ((this.last - this.piece) >= 4 || quiet >= 3000)) ? this.#take(t) : null;
+  }
+  #rest() { this.stretches.push(Math.round((this.last - this.from) * 1000)); this.from = null; this.loud = []; }
+  #take(t) { const p = { from: this.piece - 0.25, to: Math.min(t, this.last + 0.3) }; this.piece = this.from !== null && t - this.last < 0.3 ? t : null; return p; }
+  /** Call when she taps. Returns the last piece, if there is one. */
+  finish(t) { if (this.from !== null) this.#rest(); return this.piece === null ? null : this.#take(t); }
 }

@@ -38,22 +38,22 @@ export function plainCut(list, size) {
 }
 
 /** marked: the model's copy of the story with | between phrases. Returns phrases, or null if any word was changed. */
-export function cut(list, marked, size) {
+export function cut(list, marked, size, mustEnd = []) {
   if (typeof marked !== "string") return null;
   const parts = marked.split("|").map(words).filter((p) => p.length);
   if (sameSpelling(parts.flat().join(" ")) !== sameSpelling(list.join(" "))) return null; // the phrases below use the book's own words
   const ends = [];
   let at = 0;
   for (const p of parts) { p.forEach((w, i) => { if (ENDS.test(w) || i === p.length - 1) ends.push(at + i + 1); }); at += p.length; }
-  return tidy(list, ends, size);
+  return tidy(list, [...new Set([...ends, ...mustEnd])].sort((a, b) => a - b), size, mustEnd);
 }
 /** Word numbers to phrases. A word left alone joins the phrase before it, unless a sentence ended there. */
-export function tidy(list, ends, size) {
+export function tidy(list, ends, size, mustEnd = []) {
   const out = [];
   let from = 0;
   for (const e of ends) {
     const p = list.slice(from, e), before = out.at(-1);
-    if (p.length === 1 && before && !ENDS.test(before.at(-1))) before.push(...p); else out.push(p);
+    if (p.length === 1 && before && !ENDS.test(before.at(-1)) && !mustEnd.includes(from)) before.push(...p); else out.push(p);
     from = e;
   }
   return out.some((p) => p.length > SIZES[size][1] + 3) ? null : out.map((p) => p.join(" "));

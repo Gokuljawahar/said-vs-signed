@@ -45,6 +45,20 @@ export async function whisper(text, { code, voice }, options) {
   return Buffer.from(d.audios[0], "base64");
 }
 
+const chat = async (system, user, options) => (await post("/v2/chat/completions", { model: "sarvam-105b-conversations", temperature: 0.1, max_tokens: 1500, messages: [{ role: "system", content: system }, { role: "user", content: user }] }, options)).choices?.[0]?.message?.content ?? "";
+/** The things that happen in each part, as [{ part, event }]. The caller checks each one against the story. */
+export async function listEvents(parts, language, options) {
+  const text = await chat(`Below is a ${language} children's story in numbered parts. List the main events: what a listener must know to follow the story. Take 1 or 2 events from each part, and none from a part that only asks the reader a question. Each event is one single happening: never join two with a comma or "and"; list them separately, and leave out small details. Write each event as one short, plain ${language} sentence that names who did what, using only facts in that part. Reply with only a JSON array like [{"part":1,"event":"..."}].`, parts.map((p, i) => `${i + 1}. ${p}`).join("\n"), options);
+  try { return JSON.parse(text.slice(text.indexOf("["), text.lastIndexOf("]") + 1)).filter((e) => Number.isInteger(e.part) && parts[e.part - 1] && typeof e.event === "string"); } catch { return null; }
+}
+export const askQuestion = (parts, language, options) => chat(`Below is a ${language} children's story. Write exactly one short question in simple spoken ${language} that a mother asks her small child after telling it. Speak to the child, never to the mother. Call the storyteller in the story "the boy" or "the girl", never "you" or "I". Ask how a character felt or why something happened; the story must contain the answer. One question mark only. Reply with only the question.`, parts.join("\n"), options).then((t) => t.trim());
+/** For each event, how likely it is (0 to 1) that the text tells it. */
+export async function eventsIn(text, events, options) {
+  const d = await post("/v2/systemone", { model: "sarvam-prism", state: { mother_said: text },
+    questions: Object.fromEntries(events.map((e, i) => [`e${i}`, { type: "noul", instructions: `mother_said is a speech-to-text transcript of a mother telling a children's story in her own words, so ignore spelling, order and dialect. Does she tell the listener this event, in any words: "${e}"?` }])) }, options);
+  return events.map((_, i) => { const p = d.answers?.[`e${i}`]?.noul; if (typeof p !== "number") throw new SarvamError("no_answer"); return p; });
+}
+
 /** How likely it is, from 0 to 1, that her words carry the phrase's meaning. */
 export async function meaningKept(phrase, heard, options) {
   const d = await post("/v2/systemone", { model: "sarvam-prism", state: { story_phrase: phrase, mother_said: heard },
