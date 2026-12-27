@@ -1,41 +1,38 @@
 # Pakkam (பக்கம்)
 
-**Leave your voice on a page of a paper book. Whoever reads it next hears you when they get there.**
+**Paste a story link. Leave your voice on any line. Your friend hears you when they get there.**
 
-*Pakkam* is Tamil for "page". It also means "beside you".
+Live: https://pakkam.gokuljawahar.workers.dev
 
-Made for the Read More Books track of the Sarvam Year-End Hackathon, December 2026.
+*Pakkam* is Tamil for "page". It also means "beside you". Made for the Read More Books track of the Sarvam Year-End Hackathon, December 2026.
 
 ## How it works
-1. Photograph a page and record up to 30 seconds.
-2. Put the book's link or QR card inside the cover and give the book away.
-3. The reader photographs a page. If your voice is there, it plays. Any other page stays locked.
-4. They can ask what it says in 11 languages, and add their own voice for the next reader.
+1. Paste a link to a story. Pakkam brings in the text and leaves the menus and ads behind.
+2. Tap a line and talk for up to 30 seconds.
+3. Send the link. As your friend reads, your voice starts by itself at your line.
+4. They can answer on the same line, read the story in 11 languages, or ask what a voice says.
 
-There is no summary, quiz or chatbot. You still read the book.
+There is no sign-up, summary or quiz.
 
 ## What Sarvam does
-| Step | Service |
+| Job | Service |
 |---|---|
-| Reads the words on the photographed page | Document AI |
-| Writes down what the friend said | Saaras v4 |
-| Translates it | Sarvam 105B |
-| Speaks the translation, always marked as not the friend's voice | Bulbul |
+| Translates the story, only as far as it's read | Sarvam 105B |
+| Writes down what a voice says | Saaras v4 |
+| Translates that message | Sarvam 105B |
+| Speaks the translation, marked as not the friend's voice | Bulbul |
 
-**Plain code decides whether a page matches**, by comparing neighbouring word pairs: [`src/book/match.mjs`](src/book/match.mjs). No model has a say in what opens.
+We tried the translation API first. In our tests it turned "I cried a lot at this part" into "I'm such a crybaby", so the 105B model does it.
 
-The first version used the translation API. In our tests it turned "I cried a lot at this part" into "I'm such a crybaby", so the 105B model translates instead.
+[`src/story.mjs`](src/story.mjs) finds the story in a web page with plain code, so opening a story costs nothing.
 
-## Privacy
-- Page photos aren't stored, only the word pairs used for matching.
-- The server gives out a voice only after a photo matches its page. Until then the book shows only page numbers.
+## Good to know
+- Some sites block automatic readers or load their text later. Pakkam then asks you to paste the text.
+- Each story shows a link to where it came from, and pages ask search engines not to list them.
+- Anyone with a story's link can open it and hear its voices. Whoever added it can delete it, and people can delete their own voices.
 - A recording goes to Sarvam only if someone asks what it says.
-- Anyone with a book's link can open that book. Whoever started it can delete it, and people can delete their own voices.
-
-## Limits
-- It matches words, so a translated edition won't open, and pages with very few words won't work.
-- The voice in the sample book was made with Bulbul. In a real book it's a real person.
 - Paid calls stop at a daily limit.
+- The voices in the sample were made with Bulbul. In your story, they're yours.
 
 ## Run it
 Needs Node 24 and a Sarvam key in `.env` as `SARVAM_API_KEY=`.
@@ -48,6 +45,6 @@ npm test
 ```
 
 ## Earlier projects in this repo
-This repo held two earlier ideas from the same hackathon, kept as tags: [`said-vs-signed-final`](../../tree/said-vs-signed-final) and [`amma-reads-final`](../../tree/amma-reads-final). The page reader and the fonts were carried over.
+Two earlier ideas from this hackathon are kept as tags: [`said-vs-signed-final`](../../tree/said-vs-signed-final) and [`amma-reads-final`](../../tree/amma-reads-final). Pakkam reuses only the Mukta Malar font files from them.
 
-Fonts: Kavivanar and Mukta Malar (Open Font License). QR codes: qrcode-generator (MIT). The sample pages are from *Alice's Adventures in Wonderland*, which is in the public domain.
+Fonts: Kavivanar and Mukta Malar (Open Font License). Sample story: *The Gift of the Magi* by O. Henry, public domain in the US and India.
