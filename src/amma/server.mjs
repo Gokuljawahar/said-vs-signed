@@ -13,7 +13,7 @@ import { speechToText } from "../speech-to-text.mjs";
 
 const DIR = new URL("../../test-data/amma/", import.meta.url); // ignored by git
 const here = (f) => new URL(f, import.meta.url), id16 = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
-const FILES = { "/amma": ["page/index.html", "text/html; charset=utf-8"], "/amma/reader.mjs": ["page/reader.mjs", "text/javascript"], "/amma/turns.mjs": ["page/turns.mjs", "text/javascript"], "/amma/ear.js": ["page/ear.js", "text/javascript"], "/amma/tamil-400.woff2": ["../../public/fonts/mukta-malar-tamil-400-normal.woff2", "font/woff2"], "/amma/tamil-600.woff2": ["../../public/fonts/mukta-malar-tamil-600-normal.woff2", "font/woff2"], "/sheet/ml.jpg": ["sheets/ml.jpg", "image/jpeg"], "/sheet/ta.jpg": ["sheets/ta.jpg", "image/jpeg"] };
+const FILES = { "/amma": ["page/index.html", "text/html; charset=utf-8"], "/amma/reader.mjs": ["page/reader.mjs", "text/javascript"], "/amma/turns.mjs": ["page/turns.mjs", "text/javascript"], "/amma/lines.mjs": ["page/lines.mjs", "text/javascript"], "/amma/ear.js": ["page/ear.js", "text/javascript"], "/amma/tamil-400.woff2": ["../../public/fonts/mukta-malar-tamil-400-normal.woff2", "font/woff2"], "/amma/tamil-600.woff2": ["../../public/fonts/mukta-malar-tamil-600-normal.woff2", "font/woff2"], "/sheet/ml.jpg": ["sheets/ml.jpg", "image/jpeg"], "/sheet/ta.jpg": ["sheets/ta.jpg", "image/jpeg"] };
 class Refused extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
 
 export function makeAmma({ key, dir = DIR, limit = 100, api = { readImage, speechToText, markPhrases, whisper, meaningKept, listEvents, askQuestion, eventsIn } } = {}) {
@@ -123,6 +123,8 @@ export function makeAmma({ key, dir = DIR, limit = 100, api = { readImage, speec
       if (req.method === "GET" && Object.hasOwn(FILES, url.pathname)) return send(200, FILES[url.pathname][1], readFileSync(here(FILES[url.pathname][0])));
       const s = url.pathname.match(/^\/sheet\/(ml|ta)$/);
       if (req.method === "GET" && s) return send(200, "text/html; charset=utf-8", sheet(s[1]));
+      const line = url.pathname.match(/^\/amma\/voice\/([a-zA-Z]{2,20})\.mp3$/);
+      if (req.method === "GET" && line && existsSync(here(`voice/${line[1]}.mp3`))) return send(200, "audio/mpeg", readFileSync(here(`voice/${line[1]}.mp3`)));
       const pic = url.pathname.match(/^\/story\/(\d{1,2})\.jpg$/);
       if (req.method === "GET" && pic && existsSync(here(`story/${pic[1]}.jpg`))) return send(200, "image/jpeg", readFileSync(here(`story/${pic[1]}.jpg`)));
       if (!allowed(req.headers["x-key"])) throw new Refused(403, "wrong_link");

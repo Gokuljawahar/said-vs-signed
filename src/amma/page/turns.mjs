@@ -61,3 +61,22 @@ export class Telling {
   /** Call when she taps. Returns the last piece, if there is one. */
   finish(t) { if (this.from !== null) this.#rest(); return this.piece === null ? null : this.#take(t); }
 }
+
+/** Cuts long pictures into turns she can remember, only where a sentence ends. phrases: [{ part, ends }], seconds: how long each one lasts.
+ *  Uses as few turns as possible, then makes the longest one as short as it can. Returns [{ part, phrases, first, last }]. */
+export function turnsOf(phrases, seconds, most = 6.3) {
+  const byPart = [], out = [];
+  phrases.forEach((p, i) => (byPart[p.part] ??= []).push(i));
+  const long = (g) => g.reduce((s, i) => s + seconds[i], 0) + (g.length - 1) * 0.35;
+  for (const [part, all] of byPart.entries()) {
+    if (!all) continue;
+    const spots = all.slice(0, -1).flatMap((i, k) => (phrases[i].ends ? [k + 1] : []));
+    let best = null;
+    for (let set = 0; set < 2 ** spots.length; set++) {
+      const cuts = [0, ...spots.filter((_, b) => set & (2 ** b)), all.length], groups = cuts.slice(1).map((to, k) => all.slice(cuts[k], to)), top = Math.max(...groups.map(long)), fits = top <= most;
+      if (!best || (fits !== best.fits ? fits : fits && groups.length !== best.groups.length ? groups.length < best.groups.length : top < best.top)) best = { groups, top, fits };
+    }
+    best.groups.forEach((g, k) => out.push({ part, phrases: g, first: k === 0, last: k === best.groups.length - 1 }));
+  }
+  return out;
+}

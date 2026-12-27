@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import sharp from "sharp";
-import { Telling, Turns } from "../../src/amma/page/turns.mjs";
+import { Telling, Turns, turnsOf } from "../../src/amma/page/turns.mjs";
+import { LINES } from "../../src/amma/page/lines.mjs";
 import { cut, plainCut, sameWords, storyText, tidy, words } from "../../src/amma/phrases.mjs";
 import { BOOKS } from "../../src/amma/books.mjs";
 import { STORY, partsOf } from "../../src/amma/story.mjs";
@@ -123,6 +124,20 @@ test("events the story doesn't tell are dropped, and a phrase never crosses a pi
 test("a faint voice is still heard", () => { const r = tellIt([[2000, 0.0005], [4000, 0.009], [2000, 0.0005]]); assert.equal(r.stretches.length, 1); assert.ok(r.pieces.length); });
 test("a stranger gets one Tamil start button, and the test settings stay hidden", () => withServer(fake, 9, async (go, dir, s) => {
   const html = await fetch(`http://127.0.0.1:${s.address().port}/amma`).then((r) => r.text());
-  assert.match(html, /id="start" class="go">▶ தொடங்கலாம்/); assert.match(html, /<div id="test" hidden>/);
+  assert.match(html, /id="start" class="go">.*தொடங்கலாம்/); assert.match(html, /<div id="test" hidden>/);
   assert.equal((await fetch(`http://127.0.0.1:${s.address().port}/amma/tamil-400.woff2`)).status, 200);
+}));
+test("long pictures become two turns, cut only where a sentence ends, with every phrase kept in order", () => {
+  const ends = (s) => [...s].map((c) => ({ part: Number(c), ends: true }));
+  const t = turnsOf(ends("011122"), [2.5, 3.5, 2.8, 2.7, 1.4, 2.8]);
+  assert.deepEqual(t.map((x) => x.phrases), [[0], [1], [2, 3], [4, 5]]);
+  assert.deepEqual(t.map((x) => [x.first, x.last]), [[true, true], [true, false], [false, true], [true, true]]);
+  const mid = ends("000"); mid[0].ends = false;
+  assert.deepEqual(turnsOf(mid, [2.2, 3.8, 2]).map((x) => x.phrases), [[0, 1], [2]]);
+  assert.deepEqual(turnsOf([{ part: 0, ends: false }, { part: 0, ends: true }], [5, 5]).map((x) => x.phrases), [[0, 1]]); // never inside a sentence
+});
+test("every line the app speaks can be fetched, and nothing else in the folder", () => withServer(fake, 9, async (go, dir, s) => {
+  const get = (n) => fetch(`http://127.0.0.1:${s.address().port}/amma/voice/${n}`).then((r) => r.status);
+  for (const n of Object.keys(LINES)) assert.equal(await get(`${n}.mp3`), 200, n);
+  assert.notEqual(await get("index.json"), 200);
 }));

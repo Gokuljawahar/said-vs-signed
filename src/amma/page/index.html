@@ -16,11 +16,29 @@ button{font:inherit;color:inherit;cursor:pointer}.row{display:flex;gap:8px}.row 
 table{width:100%;border-collapse:collapse;font-size:16px}td{padding:7px 4px;border-bottom:1px solid #e4d6c3;vertical-align:top}td:last-child{text-align:right;font-weight:600}
 #cover{display:block;width:100%;border-radius:20px;margin:4px 0 14px}#stranger h1{font-size:30px;line-height:1.25}#stranger .idea{font-size:20px;margin:0 0 14px}.ears{font-size:19px;font-weight:600;background:#f3e6fa;border-radius:14px;padding:12px 14px;margin:0}
 #ask summary{padding:14px 0;color:#6d5a77}body:not(.testing) #numbers{display:none}#events ul{padding-left:22px;margin:6px 0}#signText{height:auto;min-height:30px}
+#hello{float:right;width:84px;height:84px;margin:0 0 6px 12px;border:0;border-radius:50%;background:#3a1f4d;font-size:40px;line-height:1}
+.spin{display:none;width:28px;height:28px;border:4px solid #ffffff66;border-top-color:#fff;border-radius:50%;animation:spin 1s linear infinite;margin:0 auto}@keyframes spin{to{transform:rotate(1turn)}}#start:disabled{opacity:1}#start:disabled .spin{display:block}#start:disabled span{display:none}
+#looking .spin{display:block;width:64px;height:64px;border-width:7px;border-color:#d9c8b4;border-top-color:#d1495b;margin:38vh auto 0}
+#tell{position:fixed;inset:0;display:flex;flex-direction:column;max-width:520px;margin:0 auto;padding-bottom:env(safe-area-inset-bottom);transition:background .4s;background:#4a3a6b;color:#fff}
+[data-turn=yours] #tell{background:#ffd9a8;color:#4a2410}body[data-state=tell]{overflow:hidden;background:#4a3a6b}body[data-state=tell][data-turn=yours]{background:#ffd9a8}
+#top{display:flex;align-items:center;height:48px;flex:none;padding:0 4px 0 14px}#pips{display:flex;gap:6px;flex:1}#pips i,#halves i{width:10px;height:10px;border-radius:50%;background:currentColor;opacity:.25}#pips i.done{opacity:.65}#pips i.now{opacity:1;transform:scale(1.4)}
+#close{width:48px;height:48px;border:0;background:none;font-size:22px}#scene{display:block;width:100%;aspect-ratio:480/258;object-fit:contain;background:#fff;flex:none}
+#halves{display:flex;gap:8px;justify-content:center;height:22px;align-items:center;flex:none}#halves i{width:44px;height:7px;border-radius:4px}#halves i.done{opacity:.65}#halves i.now{opacity:1}
+#middle{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:38px;font-size:21px;font-weight:600}
+#ring{width:104px;height:104px;border-radius:50%;display:grid;place-items:center;font-size:54px;line-height:1;background:#ffffff26}[data-turn=whisper] .mouth,[data-turn=yours] .ear{display:none}[data-turn=whisper] #ring{animation:breathe 2.4s ease-in-out infinite}@keyframes breathe{50%{transform:scale(1.08)}}
+[data-turn=yours] #ring{background:#fff;box-shadow:0 0 0 calc(5px + 26px*var(--level,0)) #f08a4b;transition:box-shadow .08s}
+#bar{display:flex;gap:12px;align-items:center;padding:0 14px 14px;height:98px;flex:none}#hearAgain{flex:none;width:64px;height:64px;padding:16px;border:0;border-radius:50%;background:#4a3a6b;color:#fff}
+#go{flex:1;height:84px;display:flex;align-items:center;justify-content:center;gap:10px;border:0;border-radius:22px;background:#d1495b;color:#fff;font-size:20px;font-weight:700;padding:0 10px}#goPicture{width:70px;border-radius:8px;border:2px solid #fff;flex:none}#go.more{background:#4a3a6b}#go.end{background:#2f7d4f}
+#sure{position:absolute;inset:0;background:#2b1a35f2;color:#fff;display:flex;flex-direction:column;justify-content:center;gap:18px;padding:24px;text-align:center;font-size:24px;font-weight:600}#sure button,#carryOn{padding:24px;border:0;border-radius:20px;color:#fff;font-size:24px;font-weight:700;background:#2f7d4f}#sure #sureStop{background:#c2334a}
+#end{text-align:center}#home{float:right;width:44px;height:44px;border:0;background:none;font-size:28px;line-height:1}#praise{font-size:24px;line-height:1.35;padding-top:6px}#carryOn{width:100%;margin:6px 0 14px}
+#told{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}#told figure{position:relative;margin:0;width:calc(33.3% - 6px);color:#fff;font-weight:700}#told img{display:block;width:100%;border-radius:10px;border:2px solid #2f7d4f}#told figure{font-size:0}#told figure::after{content:"✓";position:absolute;right:-4px;bottom:-4px;width:26px;height:26px;border-radius:50%;background:#2f7d4f;font-size:17px;line-height:26px}
+#askChild{display:flex;align-items:center;gap:14px;width:100%;margin:18px 0;padding:14px;border:0;border-radius:20px;background:#4a3a6b;color:#fff;text-align:left;font-size:18px}#askChild span{font-size:46px;line-height:1}#faces{display:flex;gap:14px}#faces button{flex:1;padding:12px;border:3px solid #d9c8b4;border-radius:22px;background:#fff;font-size:62px;line-height:1.15}#faces b{display:block;font-size:18px}#faces [aria-pressed=true]{border-color:#2f7d4f;background:#e6f5ea}
+body.testing #end,body:not(.testing) #testEnd{display:none}@media(max-height:700px){#ring{width:84px;height:84px;font-size:44px}#stranger h1{font-size:25px;margin:2px 0 6px}#cover{height:128px;object-fit:cover}#stranger .idea{font-size:18px}}
 </style></head><body data-state="setup"><main>
 
 <section id="setup"><div id="stranger"><img id="cover" src="/story/7.jpg" alt=""><h1>அம்மா சொல்லும் கதை</h1>
-<p class="idea">கதை உங்கள் காதில் மட்டும் கேட்கும். அதை உங்கள் வார்த்தைகளில் குழந்தைக்குச் சொல்லுங்கள்.</p><p class="ears">🎧 முதலில் இயர்போன் மாட்டுங்கள்.</p>
-<button id="start" class="go">▶ தொடங்கலாம்</button>
+<button id="hello" aria-label="சத்தமாகக் கேட்க">🔊</button><p class="idea">கதை உங்கள் காதில் மட்டும் கேட்கும். அதை உங்கள் வார்த்தைகளில் குழந்தைக்குச் சொல்லுங்கள்.</p><p class="ears">🎧 முதலில் இயர்போன் மாட்டுங்கள்.</p>
+<button id="start" class="go"><i class="spin"></i><span>▶ தொடங்கலாம்</span></button>
 <p class="soft">உங்கள் குரல் எழுத்தாக மாற்ற Sarvam-க்கு அனுப்பப்படும்; அவர்கள் அதைச் சில காலம் வைத்திருக்கலாம். நாங்கள் குரலைச் சேமிப்பதில்லை. நீங்கள் சொன்ன கதை, இந்தச் சோதனைக்காக எழுத்தாக மட்டும் சேமிக்கப்படும்.</p></div>
 <div id="test" hidden><h1>Amma Reads: test</h1>
 <h2>One Tamil story, told two ways</h2><button id="byPicture" class="go">🖼️ One picture at a time</button><button id="byPhrase" class="go" style="background:#3a1f4d">💬 Phrase by phrase</button>
@@ -43,12 +61,20 @@ table{width:100%;border-collapse:collapse;font-size:16px}td{padding:7px 4px;bord
 
 <section id="read" hidden><img id="picture" alt="" hidden><div id="dots"></div><div id="sign" aria-hidden="true"></div><div id="signText" aria-live="polite"></div>
 <button id="again"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4.5h4.5"/></svg><span data-en="Say it again">மீண்டும் கேட்க</span></button>
-<button id="nextPicture" class="go" hidden>அடுத்த படம் ➜</button>
 <div class="row"><button id="next">⏭ Next</button><button id="stop" data-en="✋ Stop">✋ நிறுத்து</button></div></section>
 
-<section id="done" hidden><h1 data-en="Finished">அருமை! கதை சொல்லி முடித்தீர்கள்.</h1><table id="numbers"></table>
-<div id="events"></div><h2 data-en="How did it sound?">உங்களுக்கு எப்படி இருந்தது?</h2><div class="row" data-ask="feel"><button value="reading" data-en="Reading to a child">கதை சொல்வது போல</button><button value="between" data-en="In between">இரண்டுக்கும் நடுவில்</button><button value="lesson" data-en="A lesson">பாடம் போல</button></div>
-<h2 data-en="Did you get lost?">நடுவில் கதை மறந்ததா?</h2><div class="row" data-ask="lost"><button value="no" data-en="No">இல்லை</button><button value="yes" data-en="Yes">ஆம்</button></div>
-<h2 data-en="Anything clumsy?">எது சிரமமாக இருந்தது?</h2><input id="note" style="width:100%;padding:12px;font:inherit;border:2px solid #d9c8b4;border-radius:12px" maxlength="400">
-<button id="save" class="go" data-en="Save and try again">முடிந்தது</button><div id="missed"></div></section>
+<section id="tell" hidden><div id="top"><div id="pips"></div><button id="close" aria-label="நிறுத்து">✕</button></div>
+<img id="scene" alt=""><div id="halves"></div><div id="middle"><div id="ring"><span class="ear">👂</span><span class="mouth">🗣️</span></div><div id="turnText" aria-live="polite"></div></div>
+<div id="bar"><button id="hearAgain" aria-label="மீண்டும் கேட்க"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4.5h4.5"/></svg></button><button id="go"><img id="goPicture" alt=""><span id="goText"></span></button></div>
+<div id="sure" hidden><p>கதையை நிறுத்தலாமா?</p><button id="sureGo">▶ தொடரலாம்</button><button id="sureStop">✋ நிறுத்தலாம்</button></div></section>
+
+<section id="done" hidden><div id="looking" hidden><i class="spin"></i></div>
+<div id="end" hidden><button id="home" aria-label="முதல் பக்கம்">⌂</button><h1 id="praise"></h1><button id="carryOn" hidden>▶ தொடரலாம்</button><div id="told"></div>
+<button id="askChild"><span>👂</span><b id="question"></b></button>
+<div id="faces"><button value="easy" aria-label="சுலபம்">😊<b>சுலபம்</b></button><button value="hard" aria-label="கஷ்டம்">😓<b>கஷ்டம்</b></button></div><p id="credit" class="soft"></p></div>
+<div id="testEnd"><h1>Finished</h1><table id="numbers"></table><div id="events"></div>
+<h2>How did it sound?</h2><div class="row" data-ask="feel"><button value="reading">Reading to a child</button><button value="between">In between</button><button value="lesson">A lesson</button></div>
+<h2>Did you get lost?</h2><div class="row" data-ask="lost"><button value="no">No</button><button value="yes">Yes</button></div>
+<h2>Anything clumsy?</h2><input id="note" style="width:100%;padding:12px;font:inherit;border:2px solid #d9c8b4;border-radius:12px" maxlength="400">
+<button id="save" class="go">Save and try again</button><div id="missed"></div></div></section>
 <p id="msg" role="status"></p></main><script type="module" src="/amma/reader.mjs"></script></body></html>

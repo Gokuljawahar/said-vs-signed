@@ -1,11 +1,13 @@
 // The phone's side. Whispers are fetched before reading starts, so no turn ever waits for the network.
-import { Telling, Turns } from "/amma/turns.mjs";
+import { LINES } from "/amma/lines.mjs";
+import { Telling, Turns, turnsOf } from "/amma/turns.mjs";
 
 const $ = (id) => document.getElementById(id), key = location.hash.slice(1);
 const saved = JSON.parse(localStorage.getItem("amma") ?? "{}");
 const set = { lang: "ml", size: "medium", speed: "1", pause: 700, preview: "yes", phones: "wired", ...saved };
 const MISSED = 0.3; // fixed before the test: clear misses scored about 0.02, her own words 0.33 and above
-const testing = new URLSearchParams(location.search).has("test"); // the settings and numbers are only for Gokul's own tests
+const asked = new URLSearchParams(location.search), tester = asked.get("by")?.slice(0, 30); // ?by=name marks a result that didn't come from a stranger
+const testing = asked.has("test"); // the settings and numbers are only for Gokul's own tests
 let ctx, turns, stream, ear, source, devices = [], page, clips = [], run = null, now = null, frames = [], playing = null, lock = null, leak = null, bellPeak = 0;
 
 const show = (id) => { for (const s of document.querySelectorAll("section")) s.hidden = s.id !== id; document.body.dataset.state = id; $("msg").textContent = ""; scrollTo(0, 0); };
@@ -99,9 +101,10 @@ function hearFrame(f) {
   $("again").style.setProperty("--level", turns.state === "speaking" ? Math.min(1, f.level * 8).toFixed(2) : 0);
   if (tell) {
     const piece = tell.frame(f.t, f.level), part = run.parts[run.at];
-    $("again").style.setProperty("--level", tell.from === null ? 0 : Math.min(1, f.level * 8).toFixed(2));
+    $("ring").style.setProperty("--level", tell.from === null ? 0 : Math.min(1, f.level * 8).toFixed(2));
+    mind(f.t, tell.from !== null);
     if (tell.first !== null && part.silence === undefined) part.silence = Math.round((tell.first - run.lastTalk) * 1000);
-    if (tell.first !== null && !part.noticed) { part.noticed = true; $("signText").textContent = TELL.heard; }
+    if (tell.first !== null && !part.noticed) { part.noticed = true; $("turnText").textContent = TELL.heard; }
     part.loudest = Math.max(part.loudest ?? 0, +f.level.toFixed(4));
     if (tell.last !== null) run.lastTalk = tell.last;
     if (piece) hearPiece(run.at, piece);
@@ -170,14 +173,14 @@ function finished(t) {
   if (check.result && !check.result.error && check.result.kept < MISSED && !turn.missedRepeat) return whisperPhrase(turn.i, "missed");
   if (turn.i + 1 < clips.length) whisperPhrase(turn.i + 1, "next"); else endRun(true);
 }
-$("again").onclick = () => { if (run?.story === "picture") playPart("button"); else if (now) whisperPhrase(now.i, "button"); };
+$("again").onclick = () => { if (now) whisperPhrase(now.i, "button"); };
 $("next").onclick = () => { if (!now) return; now.skipped = true; if (run.story && page.phrases[now.i + 1]?.part !== page.phrases[now.i].part) checkPart(page.phrases[now.i].part); if (now.i + 1 < clips.length) whisperPhrase(now.i + 1, "skip"); else endRun(true); };
 $("stop").onclick = () => endRun(false);
 
 // The whole story, told in one of two ways
 let tell = null, playTurn = null;
-const TELL = testing ? { listen: "Listen. Let your child look at the picture.", yours: "Tell it your way. Tap when you're ready.", heard: "I can hear you. Tap when you've finished.", next: "Next picture ➜", last: "Finish ✓" }
-  : { listen: "கேளுங்கள். குழந்தை படத்தைப் பார்க்கட்டும்.", yours: "இப்போது உங்கள் வார்த்தைகளில் சொல்லுங்கள்.", heard: "உங்கள் குரல் கேட்கிறது ✓", next: "அடுத்த படம் ➜", last: "கதை முடிந்தது ✓" };
+const TELL = testing ? { listen: "Listen. Let your child look at the picture.", yours: "Tell it your way. Tap when you're ready.", heard: "I can hear you. Tap when you've finished.", next: "Next picture ➜", more: "Hear more 👂", last: "Finish ✓" }
+  : { listen: "கேளுங்க", yours: "உங்க வார்த்தையில சொல்லுங்க", heard: "உங்க குரல் கேட்குது ✓", next: "அடுத்த படம் ➜", more: "இன்னும் கேளுங்க 👂", last: "கதை முடிஞ்சது ✓" };
 const EVENT_KEPT = 0.5; // fixed before the test
 function showPicture(part) { const src = `/story/${page.pictures[part]}.jpg`; if (!$("picture").src.endsWith(src)) $("picture").src = src; }
 /** Sends one stretch of sound to become words, while she carries on. */
@@ -190,19 +193,58 @@ function checkPart(i) {
   const part = run.parts[i], ids = page.events.flatMap((e, k) => (e.part === i ? [k] : []));
   part.checking = Promise.all(part.pieces).then(async (said) => { part.lost = said.filter((s) => s === null).length; part.said = said.filter(Boolean).join(" "); part.kept = ids.length && part.said ? await came(part.said, ids).catch(() => null) : null; });
 }
+// What the app says to her. Made in advance, so it never waits for the network once the page is open.
+const lineBytes = Object.fromEntries(Object.keys(LINES).map((k) => [k, fetch(`/amma/voice/${k}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)])), lineSound = {};
+let talking = null, chain = null;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Speaks one line and waits for its end. False if something else took over. */
+async function speak(name) {
+  talking?.stop?.();
+  const mine = (talking = { name });
+  try {
+    ctx ??= new AudioContext({ latencyHint: "interactive" }); await ctx.resume();
+    if (!lineSound[name]) { const b = await lineBytes[name]; if (!b) return true; lineSound[name] = await ctx.decodeAudioData(b.slice(0)); }
+  } catch { return true; } // the words are on the screen too
+  if (talking !== mine) return false;
+  document.body.dataset.spoke = `${document.body.dataset.spoke ?? ""} ${name}`.slice(-600);
+  return new Promise((r) => { mine.stop = () => r(false); play(lineSound[name], () => { if (talking === mine) talking = null; r(true); }); });
+}
+/** Several lines, one after another, until she does something else. */
+async function speakAll(names, then) { const mine = (chain = {}); for (const n of names) { if (!(await speak(n)) || chain !== mine) return; await wait(300); if (chain !== mine) return; } then?.(); }
+function quiet() { chain = null; const t = talking; talking = null; if (t) { document.body.dataset.cut = t.name; hush(); t.stop?.(); } }
+/** A soft two-note sound: your turn. */
+function chime() { [[523, 0], [784, 0.16]].forEach(([hz, at]) => { const o = new OscillatorNode(ctx, { frequency: hz }), g = new GainNode(ctx, { gain: 0 }), t = ctx.currentTime + at; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.12, t + 0.03); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5); o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.55); }); }
+
+const GUIDED = 2, SILENT_S = 8; // full instructions for the first turns only, then one reminder a turn at most
+function look(turn, side) { document.body.dataset.turn = side; $("turnText").textContent = side === "whisper" ? TELL.listen : TELL.yours; $("hearAgain").hidden = $("go").hidden = side === "whisper"; }
 async function playPart(why) {
-  const mine = (playTurn = {}), i = run.at, part = run.parts[i];
-  restTelling();
+  const mine = (playTurn = {}), turn = page.turns[run.turn], i = (run.at = turn.part), part = run.parts[i];
+  restTelling(); quiet();
   if (why === "button") part.asked++;
-  now = null; turns.stop(); showPicture(i); sign("whisper"); $("signText").textContent = TELL.listen; $("nextPicture").disabled = true; $("nextPicture").textContent = i === run.parts.length - 1 ? TELL.last : TELL.next;
-  [...$("dots").children].forEach((d, k) => { d.className = k < i ? "done" : k === i ? "now" : ""; }); document.body.dataset.phrase = i;
-  for (const [k, p] of page.phrases.entries()) {
-    if (p.part !== i) continue;
+  now = null; turns.stop(); hush();
+  $("scene").src = `/story/${page.pictures[i]}.jpg`; look(turn, "whisper");
+  [...$("pips").children].forEach((d, k) => { d.className = k < i ? "done" : k === i ? "now" : ""; });
+  const same = page.turns.filter((t) => t.part === i); $("halves").replaceChildren(...(same.length > 1 ? same.map((t) => Object.assign(document.createElement("i"), { className: t === turn ? "now" : same.indexOf(t) < same.indexOf(turn) ? "done" : "" })) : []));
+  const after = page.turns[run.turn + 1]; $("go").className = !after ? "end" : turn.last ? "" : "more";
+  $("goText").textContent = !after ? TELL.last : turn.last ? TELL.next : TELL.more; $("goPicture").hidden = !after; if (after) $("goPicture").src = `/story/${page.pictures[after.part]}.jpg`;
+  document.body.dataset.phrase = run.turn;
+  const guided = run.turn < GUIDED && why !== "button";
+  if (guided) { await speak("listen"); if (playTurn !== mine) return; await wait(250); if (playTurn !== mine) return; }
+  for (const k of turn.phrases) {
     await new Promise((r) => play(clips[k], r));
-    await new Promise((r) => setTimeout(r, p.ends ? 350 : 80));
+    await wait(page.phrases[k].ends ? 350 : 80);
     if (playTurn !== mine) return;
   }
-  tell = new Telling(turns); tell.since = ctx.currentTime; part.noticed = false; sign("waiting"); $("signText").textContent = TELL.yours; $("nextPicture").disabled = false;
+  chime(); look(turn, "yours"); await wait(500); if (playTurn !== mine) return;
+  // She may start at any moment, even over the instruction. Then the instruction stops.
+  tell = new Telling(turns); tell.since = tell.quietFrom = ctx.currentTime; part.noticed = false;
+  if (guided) speak("yours").then((all) => { if (all && tell && playTurn === mine) tell.quietFrom = ctx.currentTime; });
+}
+/** Every moment of her turn: never talk over her, and remind her once if nothing has happened for a while. */
+function mind(t, speaking) {
+  if (speaking) { if (talking) quiet(); return; }
+  if (talking || tell.reminded || t - Math.max(tell.quietFrom, tell.last ?? 0) < SILENT_S) return;
+  tell.reminded = true; run.reminders = (run.reminders ?? 0) + 1; speak(tell.first === null ? "remindStart" : "remindDone");
 }
 function restTelling() {
   if (!tell) return;
@@ -211,49 +253,56 @@ function restTelling() {
   // Nothing was loud enough to count as speech. Send the sound anyway, so a quiet voice is never lost.
   else if (t.first === null && ctx.currentTime - t.since > 1.5) { part.tooQuiet = true; hearPiece(run.at, { from: Math.max(t.since, ctx.currentTime - 27), to: ctx.currentTime }); }
 }
-$("nextPicture").onclick = () => { if (!tell) return; restTelling(); checkPart(run.at); if (++run.at < run.parts.length) playPart("next"); else endStory(true); };
+$("go").onclick = () => { if (!tell) return; const turn = page.turns[run.turn]; quiet(); restTelling(); if (turn.last) checkPart(run.at); if (++run.turn < page.turns.length) playPart("next"); else { run.turn--; endStory(true); } };
+$("hearAgain").onclick = () => { if (run?.story === "picture") playPart("button"); };
+$("close").onclick = () => { if (!run) return; playTurn = null; quiet(); hush(); restTelling(); turns.stop(); $("sure").hidden = false; speak("stop"); };
+$("sureStop").onclick = () => { quiet(); $("sure").hidden = true; endStory(false); };
+$("sureGo").onclick = () => { quiet(); $("sure").hidden = true; playPart("back"); };
 
 async function getStory(how) {
-  $("start").disabled = true;
+  $("start").disabled = true; say(""); quiet();
   try {
-    say(testing ? "Getting your microphone…" : "மைக்கைத் தயார் செய்கிறோம்…"); await openMic();
-    say(testing ? "Getting the story ready…" : "கதையைத் தயார் செய்கிறோம்…"); page = await api("/amma/story"); page.story = how;
-    clips = await Promise.all(page.phrases.map((p) => loadClip(p.clip))); page.pictures.forEach((n) => { new Image().src = `/story/${n}.jpg`; });
+    if (testing) say("Getting your microphone…");
+    else if (!stream?.active && !(await micAllowed())) await speak(/iPhone|iPad|Macintosh/.test(navigator.userAgent) ? "allowIphone" : "allow");
+    await openMic();
+    if (testing) say("Getting the story ready…"); page = await api("/amma/story"); page.story = how;
+    clips = await Promise.all(page.phrases.map((p) => loadClip(p.clip))); page.turns = turnsOf(page.phrases, clips.map((c) => c.duration * Number(set.speed))); page.pictures.forEach((n) => { new Image().src = `/story/${n}.jpg`; });
     set.heardIt = false; checkPhones();
-  } catch (e) { say(e.name === "NotAllowedError" ? (testing ? "The microphone is blocked. Allow it for this site, then try again." : "மைக்கிற்கு அனுமதி தேவை. அனுமதி கொடுத்துவிட்டு மீண்டும் தொடங்குங்கள்.") : e.name === "TypeError" && !testing ? "இணைய இணைப்பு இல்லை. மீண்டும் முயலவும்." : e.message, true); } finally { $("start").disabled = false; }
+  } catch (e) { if (!testing) speak(["NotAllowedError", "NotFoundError"].includes(e.name) ? "blocked" : "offline"); say(e.name === "NotAllowedError" ? (testing ? "The microphone is blocked. Allow it for this site, then try again." : "மைக்கிற்கு அனுமதி தேவை. அனுமதி கொடுத்துவிட்டு மீண்டும் தொடங்குங்கள்.") : e.name === "TypeError" && !testing ? "இணைய இணைப்பு இல்லை. மீண்டும் முயலவும்." : e.message, true); } finally { $("start").disabled = false; }
 }
+const micAllowed = () => Promise.resolve(navigator.permissions?.query({ name: "microphone" })).then((p) => p?.state === "granted", () => false);
 $("start").onclick = () => getStory("picture");
+$("hello").onclick = () => speak("hello");
 $("byPicture").onclick = () => getStory("picture"); $("byPhrase").onclick = () => getStory("phrase");
 function startStory() {
-  Object.assign(run, { story: page.story, id: page.id, size: "medium", photo: "none", at: 0, lastTalk: ctx.currentTime, parts: page.pictures.map(() => ({ pieces: [], stretches: [], asked: 0 })) });
-  const picture = page.story === "picture";
-  $("dots").replaceChildren(...(picture ? page.pictures : clips).map(() => document.createElement("i")));
-  $("next").hidden = picture; $("nextPicture").hidden = !picture; $("nextPicture").disabled = true;
-  if (picture) playPart("first"); else whisperPhrase(0, "first");
+  Object.assign(run, { story: page.story, id: page.id, size: "medium", photo: "none", at: 0, turn: 0, turnCount: page.turns.length, tester, lastTalk: ctx.currentTime, parts: page.pictures.map(() => ({ pieces: [], stretches: [], asked: 0 })) });
+  if (page.story === "phrase") return whisperPhrase(0, "first");
+  $("pips").replaceChildren(...page.pictures.map(() => document.createElement("i"))); show("tell"); playPart("first");
 }
 async function endStory(whole) {
-  if (tell) restTelling();
+  quiet(); if (tell) restTelling();
   const r = run; playTurn = null;
   r.parts.forEach((p, i) => { if (!p.checking && p.pieces.length) checkPart(i); });
   run = now = null; turns.stop(); hush(); lock?.release(); lock = null;
-  r.wholePage = whole; show("done"); $("numbers").replaceChildren(); $("events").replaceChildren(); $("missed").replaceChildren(); say(testing ? "Listening back to your story…" : "உங்கள் கதையைப் பார்க்கிறோம்…");
+  r.wholePage = whole; show("done"); $("numbers").replaceChildren(); $("events").replaceChildren(); $("missed").replaceChildren(); $("end").hidden = true; $("looking").hidden = testing; if (testing) say("Listening back to your story…");
   await Promise.all(r.parts.map((p) => p.checking));
   const score = page.events.map((e, k) => { const p = r.parts[e.part], at = page.events.flatMap((x, j) => (x.part === e.part ? [j] : [])).indexOf(k); return p.kept?.[at] ?? 0; });
   const all = r.parts.map((p) => p.said).filter(Boolean).join(" "), left = score.flatMap((s, k) => (s < EVENT_KEPT ? [k] : []));
   if (left.length && all) await came(all, left).then((k) => left.forEach((id, j) => { score[id] = Math.max(score[id], k[j]); }), (e) => { r.unheard = e.message; }); // she may have told it with another picture
   const mid = (a) => { const s = a.filter((x) => typeof x === "number").sort((x, y) => x - y); return s.length ? s[Math.floor((s.length - 1) / 2)] : null; }, most = (a) => Math.max(0, ...a.filter((x) => typeof x === "number"));
   const phrases = r.phrases.map(({ check, judging, whisperEnd, ...p }) => p), silences = r.story === "picture" ? r.parts.map((p) => p.silence) : phrases.map((p) => p.silence), stretches = r.story === "picture" ? r.parts.flatMap((p) => p.stretches) : phrases.map((p) => p.spokeMs);
-  const spoken = stretches.reduce((a, b) => a + (b ?? 0), 0), quiet = silences.reduce((a, b) => a + (b ?? 0), 0);
+  const spoken = stretches.reduce((a, b) => a + (b ?? 0), 0), silent = silences.reduce((a, b) => a + (b ?? 0), 0);
   const events = page.events.map((e, k) => ({ ...e, score: score[k], kept: score[k] >= EVENT_KEPT }));
-  const result = { ...r, phrases, parts: r.parts.map(({ pieces, checking, ...p }) => p), silence: { usual: mid(silences), longest: most(silences), total: quiet }, speaking: { usual: mid(stretches), longest: most(stretches), total: spoken }, events, eventsKept: events.filter((e) => e.kept).length, asks: r.story === "picture" ? r.parts.reduce((n, p) => n + p.asked, 0) : phrases.reduce((n, p) => n + p.asked, 0) };
+  const result = { ...r, phrases, parts: r.parts.map(({ pieces, checking, ...p }) => p), silence: { usual: mid(silences), longest: most(silences), total: silent }, speaking: { usual: mid(stretches), longest: most(stretches), total: spoken }, events, eventsKept: events.filter((e) => e.kept).length, asks: r.story === "picture" ? r.parts.reduce((n, p) => n + p.asked, 0) : phrases.reduce((n, p) => n + p.asked, 0) };
   const s = (ms) => (ms === null ? "–" : `${(ms / 1000).toFixed(1)} s`), unit = r.story === "picture" ? "picture" : "phrase";
   const rows = [["Way of telling", r.story === "picture" ? "One picture at a time" : "Phrase by phrase"], [`Silence before each ${unit}, usual`, s(result.silence.usual)], ["Longest silence", s(result.silence.longest)], ["You spoke without a break, usual", s(result.speaking.usual)], ["Longest without a break", s(result.speaking.longest)], ["Main events that came through", `${result.eventsKept} of ${events.length}`], ["You asked again", result.asks], ["Earphones", r.phones]];
   $("numbers").replaceChildren(...rows.map((x) => { const tr = document.createElement("tr"); tr.append(...x.map((c) => Object.assign(document.createElement("td"), { textContent: c }))); return tr; }));
+  if (!testing) showEnd(r, events, whole);
   const list = (title, items) => { if (!items.length) return []; const ul = document.createElement("ul"); ul.append(...items.map((e) => Object.assign(document.createElement("li"), { textContent: e.event }))); return [Object.assign(document.createElement("h2"), { textContent: title }), ul]; };
-  $("events").replaceChildren(...list(testing ? "✓ Your child heard" : "✓ உங்கள் குழந்தை கேட்டவை", events.filter((e) => e.kept)), ...list(testing ? "For another time" : "அடுத்த முறை சொல்லலாம்", events.filter((e) => !e.kept)), Object.assign(document.createElement("h2"), { textContent: testing ? "Ask your child" : "குழந்தையிடம் கேளுங்கள்" }), Object.assign(document.createElement("p"), { textContent: page.question }), Object.assign(document.createElement("p"), { className: "soft", textContent: page.credit }));
-  document.body.dataset.result = JSON.stringify(result); say(r.unheard ? (testing ? `Some of your telling couldn't be checked: ${r.unheard}` : "நீங்கள் சொன்னதில் சில பகுதிகளைச் சரிபார்க்க முடியவில்லை.") : "", Boolean(r.unheard)); endRun.last = result; answers = {}; drawAnswers();
+  if (testing) $("events").replaceChildren(...list("✓ Your child heard", events.filter((e) => e.kept)), ...list("For another time", events.filter((e) => !e.kept)), Object.assign(document.createElement("h2"), { textContent: "Ask your child" }), Object.assign(document.createElement("p"), { textContent: page.question }), Object.assign(document.createElement("p"), { className: "soft", textContent: page.credit }));
+  document.body.dataset.result = JSON.stringify(result); say(r.unheard && testing ? (testing ? `Some of your telling couldn't be checked: ${r.unheard}` : "நீங்கள் சொன்னதில் சில பகுதிகளைச் சரிபார்க்க முடியவில்லை.") : "", Boolean(r.unheard)); r.continues = result.id = crypto.randomUUID(); endRun.last = result; answers = {}; drawAnswers();
   // Saved at once: many people close the page here. Their answers follow, with the same id.
-  const { lastTalk, ...whole_ } = result; result.id = crypto.randomUUID(); result.saved = true;
+  const { lastTalk, ...whole_ } = result; result.saved = true;
   keep([...unsent(), { ...whole_, story: r.story, storyId: r.id, id: result.id, stranger: !testing }]); sendAll().catch(() => {});
 }
 
@@ -263,13 +312,37 @@ async function playAll() {
   for (const c of clips) { await new Promise((r) => play(c, r)); await new Promise((r) => setTimeout(r, 250)); if (playAll.turn !== mine) return; }
   toStart(true);
 }
-function toStart(heardIt) { if (!testing && page.story) return startRun(); playAll.turn = null; hush(); show("ready2"); set.heardIt ||= heardIt; $("readyTitle").textContent = "Ready"; $("hearAll").hidden = Boolean(page.story); $("readyText").textContent = page.story === "picture" ? "For each picture, listen to the whole part while your child looks. Then tell it in your own words, as long as you like. Tap Next picture when you have finished." : "Listen, then say it your way. The next whisper comes when you pause."; }
+/** The end, for someone who can't read: praise she hears, the pictures that came through, one question, two faces. */
+function showEnd(r, events, whole) {
+  const told_ = r.parts.flatMap((_, i) => (events.some((e) => e.part === i && e.kept) ? [i] : [])), share = events.filter((e) => e.kept).length / events.length;
+  const praise = !whole ? "early" : share >= 0.8 ? "wonderful" : share > 0 ? "good" : "over";
+  $("praise").textContent = LINES[praise]; $("looking").hidden = true; $("end").hidden = false; $("carryOn").hidden = whole; $("askChild").hidden = !whole; // she may not have reached what the question is about
+  $("told").replaceChildren(...told_.map((i) => { const f = document.createElement("figure"); f.append(Object.assign(new Image(), { src: `/story/${page.pictures[i]}.jpg`, alt: "" }), "✓"); return f; }));
+  $("question").textContent = LINES.question; $("credit").textContent = page.credit; r.ease = null; for (const b of $("faces").children) b.setAttribute("aria-pressed", "false");
+  ended = r; speakAll(whole ? [praise, ...(told_.length ? ["ticks"] : []), "ask"] : [praise]);
+}
+let ended = null;
+$("askChild").onclick = () => { quiet(); speakAll(["question"], async () => { const c = (chain = {}); await wait(6000); if (chain === c && document.body.dataset.state === "done") speak("faces"); }); };
+$("faces").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b || !endRun.last) return;
+  for (const x of $("faces").children) x.setAttribute("aria-pressed", String(x === b));
+  quiet(); speak(b.value); if (ended.ease === b.value) return; ended.ease = b.value;
+  keep([...unsent(), { answersFor: endRun.last.id, ease: b.value, tester }]); sendAll().catch(() => {});
+};
+/** Carries on from the turn she stopped at. The longer telling is saved as its own result, which names the first. */
+$("carryOn").onclick = () => {
+  quiet(); run = ended; const part = run.parts[page.turns[run.turn].part]; part.checking = undefined; run.lastTalk = ctx.currentTime; ended = null; delete document.body.dataset.result;
+  navigator.wakeLock?.request("screen").then((l) => { lock = l; }, () => {}); show("tell"); playPart("back");
+};
+$("home").onclick = () => { quiet(); show("setup"); };
+function toStart(heardIt) { if (page.story === "picture") return startRun();
+  if (!testing && page.story) return startRun(); playAll.turn = null; hush(); show("ready2"); set.heardIt ||= heardIt; $("readyTitle").textContent = "Ready"; $("hearAll").hidden = Boolean(page.story); $("readyText").textContent = page.story === "picture" ? "For each picture, listen to the whole part while your child looks. Then tell it in your own words, as long as you like. Tap Next picture when you have finished." : "Listen, then say it your way. The next whisper comes when you pause."; }
 function startRun() {
   run = { lang: set.lang, size: set.size, speed: Number(set.speed), pauseMs: set.pause, previewed: Boolean(set.heardIt), phones: set.phones, photo: page.ready ? "none" : { agree: page.agree, printed: page.printed }, cutBy: page.by, leak, outputLatencyMs: Math.round(late() * 1000), asked: 0, lastTalk: null, phrases: [] };
   turns.pauseMs = set.pause; turns.earlyMs = Math.min(350, set.pause - 100);
   $("dots").replaceChildren(...clips.map(() => document.createElement("i"))); $("again").hidden = $("next").hidden = false;
   show("read"); navigator.wakeLock?.request("screen").then((l) => { lock = l; }, () => {});
-  document.body.classList.toggle("story", Boolean(page.story)); $("picture").hidden = !page.story; $("nextPicture").hidden = true; $("events").replaceChildren();
+  document.body.classList.toggle("story", Boolean(page.story)); $("picture").hidden = !page.story; $("events").replaceChildren();
   if (page.story) startStory(); else whisperPhrase(0, "first");
 }
 async function endRun(whole) {
@@ -326,12 +399,13 @@ function bell() {
   const o = new OscillatorNode(ctx, { frequency: 880 }), g = new GainNode(ctx, { gain: 0 }), t = ctx.currentTime;
   g.gain.setValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 1.2); o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 1.3);
 }
-function checkPhones() { show("check"); bellPeak = 0; const quiet = turns.floor; setTimeout(() => { bell(); setTimeout(() => { leak = { room: +quiet.toFixed(4), withBell: +bellPeak.toFixed(4) }; }, 1300); }, 400); }
-$("bell").onclick = bell;
+function checkPhones() { show("check"); bellPeak = 0; const room = turns.floor; setTimeout(() => { bell(); setTimeout(() => { leak = { room: +room.toFixed(4), withBell: +bellPeak.toFixed(4) }; if (!testing && document.body.dataset.state === "check") speak(paused ? "unplugged" : "bell"); }, 1300); }, 400); }
+$("bell").onclick = () => { quiet(); bell(); if (!testing) setTimeout(() => document.body.dataset.state === "check" && speak("bell"), 1400); };
 $("hear").onclick = async () => {
+  quiet();
   if (paused) { // carry on with the same picture
     try { await openMic(); } catch { return say(testing ? "The microphone is blocked." : "மைக்கிற்கு அனுமதி தேவை.", true); }
-    paused = false; show("read"); return playPart("back");
+    paused = false; show("tell"); return playPart("back");
   }
   return firstHear();
 };
@@ -343,12 +417,12 @@ navigator.mediaDevices?.addEventListener("devicechange", async () => {
   // Bluetooth earphones report changes when the microphone opens. Only a device that has gone matters.
   const now_ = await audioDevices(), gone = devices.some((d) => !now_.includes(d)); devices = now_;
   if (!gone) return;
-  if (run?.story === "picture" && document.body.dataset.state === "read") {
-    playTurn = null; hush(); restTelling(); turns.stop(); stream?.getTracks().forEach((t) => t.stop()); paused = true; checkPhones();
-    return say(testing ? "Your earphones changed, so we paused. Your story is safe." : "இயர்போன் மாறியது. மீண்டும் மாட்டிவிட்டுத் தொடருங்கள்.", true);
+  if (run?.story === "picture" && document.body.dataset.state === "tell") {
+    $("sure").hidden = true; playTurn = null; quiet(); hush(); restTelling(); turns.stop(); stream?.getTracks().forEach((t) => t.stop()); paused = true; checkPhones();
+    return say(testing ? "Your earphones changed, so we paused. Your story is safe." : LINES.unplugged, true);
   }
   if (["read", "ready2"].includes(document.body.dataset.state) && clips.length) { playAll.turn = playTurn = tell = null; hush(); turns.stop(); run = now = null; checkPhones(); say("Your earphones changed, so we stopped.", true); } });
-document.addEventListener("visibilitychange", () => { if (document.hidden) return hush(); ctx?.resume(); if (paused) return; if (run?.story === "picture" && !tell) playPart("back"); else if (run && now) whisperPhrase(now.i, "back"); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { quiet(); return hush(); } ctx?.resume(); if (paused || !$("sure").hidden) return; if (run?.story === "picture" && !tell) playPart("back"); else if (run && now) whisperPhrase(now.i, "back"); });
 drawSettings();
 $("test").hidden = !testing; $("stranger").hidden = testing; document.body.classList.toggle("testing", testing);
 if (testing) for (const el of document.querySelectorAll("[data-en]")) el.textContent = el.dataset.en;
