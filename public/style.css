@@ -1,0 +1,44 @@
+@font-face{font-family:Hand;src:url(/fonts/kavivanar-latin.woff2);font-display:swap}
+@font-face{font-family:Hand;src:url(/fonts/kavivanar-tamil.woff2);unicode-range:U+0B80-0BFF;font-display:swap}
+@font-face{font-family:Mukta;src:url(/fonts/mukta-latin-400.woff2);font-display:swap}
+@font-face{font-family:Mukta;src:url(/fonts/mukta-tamil-400.woff2);unicode-range:U+0B80-0BFF;font-display:swap}
+@font-face{font-family:Mukta;src:url(/fonts/mukta-latin-600.woff2);font-weight:600;font-display:swap}
+@font-face{font-family:Mukta;src:url(/fonts/mukta-tamil-600.woff2);font-weight:600;unicode-range:U+0B80-0BFF;font-display:swap}
+:root{--ink:#1d2f6f;--soft:#56618c;--turmeric:#f2b705;--ribbon:#c4122f;--rule:#c9d0e6;--page:#fff;--wash:#eef1fa}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html{background:var(--page);color:var(--ink);font:400 18px/1.55 Mukta,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100dvh;display:flex;flex-direction:column}
+header,main,#say{width:100%;max-width:560px;margin:0 auto;padding-inline:20px}
+header{display:flex;justify-content:space-between;align-items:center;padding-block:14px}
+#home{font:400 22px/1.2 Hand,cursive;color:var(--ink);text-decoration:none}
+#lang{border:0;background:none;text-decoration:underline;text-underline-offset:4px;padding:10px 0 10px 12px}
+main{flex:1;display:flex;flex-direction:column;gap:20px;padding-block:8px 32px;outline:0}main.wide{max-width:980px}
+h1,h2{font-family:Hand,cursive;font-weight:400;margin:0;text-wrap:balance}h1{font-size:38px;line-height:1.2}h2{font-size:26px;line-height:1.3}
+p{margin:0;max-width:62ch}.soft{color:var(--soft)}a{color:inherit;text-underline-offset:4px}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+.go,.alt{display:block;width:100%;text-align:center;font-weight:600;font-size:20px;line-height:1.3;padding:17px 18px;border-radius:6px;text-decoration:none;border:2px solid var(--ink);cursor:pointer}
+.go{background:var(--ink);color:#fff}.alt{background:none;color:var(--ink)}.quiet{align-self:start;border:0;background:none;padding:10px 0;text-decoration:underline;text-underline-offset:4px}
+.busy{opacity:.55;pointer-events:none}label input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+:focus-visible,label:has(input[type=file]):focus-within{outline:3px solid var(--turmeric);outline-offset:3px}
+/* The turmeric corners of a new book: used only where a page is being looked for, or has been found. */
+.corners{--c:44px;position:relative;padding:44px 30px;border:1px solid var(--rule)}
+.corners::before{content:"";position:absolute;inset:-1px;pointer-events:none;background:linear-gradient(135deg,var(--turmeric) 31px,#0000 32px) 0 0,linear-gradient(225deg,var(--turmeric) 31px,#0000 32px) 100% 0,linear-gradient(45deg,var(--turmeric) 31px,#0000 32px) 0 100%,linear-gradient(315deg,var(--turmeric) 31px,#0000 32px) 100% 100%;background-size:var(--c) var(--c);background-repeat:no-repeat}
+.corners>*{position:relative}.found::before{animation:touch .5s ease-out}@keyframes touch{from{background-size:0 0}}
+.cover{min-height:min(52dvh,430px);display:flex;flex-direction:column;justify-content:center;gap:14px}
+/* The closed book, seen from its page edges, with a ribbon at each voice. */
+.edge{position:relative;height:104px;margin-top:4px}.edge .pages{position:absolute;inset:0 0 44px;border:2px solid var(--ink);border-width:3px 2px;background:repeating-linear-gradient(90deg,#fff 0 3px,var(--rule) 3px 4px)}
+.edge i{position:absolute;top:6px;height:72px;width:9px;margin-left:-4px;background:var(--ribbon);clip-path:polygon(0 0,100% 0,100% 100%,50% 88%,0 100%)}
+.edge b{position:absolute;bottom:0;transform:translateX(-50%);font-weight:600;font-size:16px;line-height:1.4}
+.steps{margin:0;padding-left:1.3em;display:grid;gap:8px}.list{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}.list a{display:block;padding:13px 0;border-bottom:1px solid var(--rule)}
+form,.stack{display:flex;flex-direction:column;gap:18px}label.field{display:grid;gap:5px;font-weight:600}
+.field input,.field select,select.field{width:100%;font-weight:400;padding:12px;border:2px solid var(--rule);border-radius:4px;background:#fff}.field input:focus,select:focus{border-color:var(--ink);outline:0}
+.short input{max-width:7em}audio{width:100%}
+.rec{background:var(--ribbon);border-color:var(--ribbon)}.rec.on{background:#fff;color:var(--ribbon)}.left{font-size:44px;font-family:Hand,cursive;text-align:center;line-height:1}
+.voice{display:flex;flex-direction:column;gap:14px}.voice+.voice{margin-top:30px;padding-top:26px;border-top:1px solid var(--rule)}.words{font:400 23px/1.5 Hand,Mukta,system-ui,cursive;white-space:pre-wrap}
+.note{background:var(--wash);padding:14px 16px}#say{min-height:0;font-weight:600;padding-block:0}#say:not(:empty){position:sticky;bottom:0;background:#fff;border-top:3px solid var(--turmeric);padding-block:14px}
+.qr{width:190px;height:190px;image-rendering:pixelated;display:block}.card{display:flex;flex-direction:column;gap:14px;align-items:flex-start}
+.try{display:grid;gap:26px}.sheet{width:100%;height:auto;display:block;border:1px solid var(--rule)}
+@media(min-width:820px){body:has(main.wide) header{max-width:980px}.try{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}h1{font-size:46px}}
+@media(max-width:819px){.try .sheet{order:2}.desk{display:none}}
+@media print{header,#say,.noprint{display:none!important}.corners{border:1px solid #999;width:90mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}

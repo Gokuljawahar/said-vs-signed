@@ -1,16 +1,11 @@
 {
   "private": true,
-  "engines": {
-    "node": ">=24 <25"
-  },
+  "type": "module",
+  "engines": { "node": ">=24 <25" },
   "scripts": {
-    "start": "node --env-file-if-exists=.env src/amma/server.mjs",
-    "said-vs-signed": "node --env-file-if-exists=.env src/server.mjs",
+    "start": "wrangler dev",
     "test": "node --test --test-timeout=60000 \"tests/**/*.test.mjs\"",
-    "preview": "node src/preview.mjs"
+    "deploy": "wrangler deploy"
   },
-  "dependencies": {
-    "@techstark/opencv-js": "^5.0.0-release.1",
-    "sharp": "^0.35.6"
-  }
+  "devDependencies": { "wrangler": "^4.177.0" }
 }
