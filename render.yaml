@@ -5,7 +5,7 @@ services:
     runtime: node
     plan: free
     buildCommand: npm ci
-    startCommand: npm start
+    startCommand: npm run said-vs-signed
     healthCheckPath: /health
     envVars:
       - key: SARVAM_API_KEY

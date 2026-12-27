@@ -4,7 +4,8 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "start": "node --env-file-if-exists=.env src/server.mjs",
+    "start": "node --env-file-if-exists=.env src/amma/server.mjs",
+    "said-vs-signed": "node --env-file-if-exists=.env src/server.mjs",
     "test": "node --test --test-timeout=60000 \"tests/**/*.test.mjs\"",
     "preview": "node src/preview.mjs"
   },
