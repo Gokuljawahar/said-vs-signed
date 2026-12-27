@@ -11,7 +11,7 @@ export class Turns {
     this.recent.push(level);
     if (this.recent.length > 300) this.recent.shift();
     if (this.recent.length >= 30 && this.recent.length % 10 === 0 || this.recent.length === 300) this.floor = [...this.recent].sort((a, b) => a - b)[Math.floor(this.recent.length * 0.1)];
-    this.startAt = Math.min(0.06, Math.max(0.008, this.floor * 3.5));
+    this.startAt = Math.min(0.06, Math.max(0.003, this.floor * 3.5));
   }
   /** t: time of this frame in seconds. Returns "start", "early" (a short quiet, maybe a breath), "again" (it was a breath), "end" or null. */
   frame(t, level) {

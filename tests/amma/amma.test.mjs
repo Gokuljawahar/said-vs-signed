@@ -120,3 +120,9 @@ test("events the story doesn't tell are dropped, and a phrase never crosses a pi
   assert.deepEqual([...new Set(d.phrases.map((p) => p.part))], [...Array(11).keys()]);
   assert.deepEqual((await go("/amma/came", JSON.stringify({ text: "x", ids: [0] })))[1].kept, [0.9]);
 }));
+test("a faint voice is still heard", () => { const r = tellIt([[2000, 0.0005], [4000, 0.009], [2000, 0.0005]]); assert.equal(r.stretches.length, 1); assert.ok(r.pieces.length); });
+test("a stranger gets one Tamil start button, and the test settings stay hidden", () => withServer(fake, 9, async (go, dir, s) => {
+  const html = await fetch(`http://127.0.0.1:${s.address().port}/amma`).then((r) => r.text());
+  assert.match(html, /id="start" class="go">▶ தொடங்கலாம்/); assert.match(html, /<div id="test" hidden>/);
+  assert.equal((await fetch(`http://127.0.0.1:${s.address().port}/amma/tamil-400.woff2`)).status, 200);
+}));

@@ -13,10 +13,10 @@ import { speechToText } from "../speech-to-text.mjs";
 
 const DIR = new URL("../../test-data/amma/", import.meta.url); // ignored by git
 const here = (f) => new URL(f, import.meta.url), id16 = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
-const FILES = { "/amma": ["page/index.html", "text/html; charset=utf-8"], "/amma/reader.mjs": ["page/reader.mjs", "text/javascript"], "/amma/turns.mjs": ["page/turns.mjs", "text/javascript"], "/amma/ear.js": ["page/ear.js", "text/javascript"], "/sheet/ml.jpg": ["sheets/ml.jpg", "image/jpeg"], "/sheet/ta.jpg": ["sheets/ta.jpg", "image/jpeg"] };
+const FILES = { "/amma": ["page/index.html", "text/html; charset=utf-8"], "/amma/reader.mjs": ["page/reader.mjs", "text/javascript"], "/amma/turns.mjs": ["page/turns.mjs", "text/javascript"], "/amma/ear.js": ["page/ear.js", "text/javascript"], "/amma/tamil-400.woff2": ["../../public/fonts/mukta-malar-tamil-400-normal.woff2", "font/woff2"], "/amma/tamil-600.woff2": ["../../public/fonts/mukta-malar-tamil-600-normal.woff2", "font/woff2"], "/sheet/ml.jpg": ["sheets/ml.jpg", "image/jpeg"], "/sheet/ta.jpg": ["sheets/ta.jpg", "image/jpeg"] };
 class Refused extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
 
-export function makeAmma({ key, dir = DIR, limit = 9.5, api = { readImage, speechToText, markPhrases, whisper, meaningKept, listEvents, askQuestion, eventsIn } } = {}) {
+export function makeAmma({ key, dir = DIR, limit = 100, api = { readImage, speechToText, markPhrases, whisper, meaningKept, listEvents, askQuestion, eventsIn } } = {}) {
   mkdirSync(new URL("clips/", dir), { recursive: true });
   const wallet = purse(new URL("spent.json", dir), limit), pages = new Map(), making = new Map();
   const once = (name, work) => { if (!making.has(name)) making.set(name, work().finally(() => making.delete(name))); return making.get(name); };
@@ -88,7 +88,9 @@ export function makeAmma({ key, dir = DIR, limit = 9.5, api = { readImage, speec
   async function told(wav) {
     if (wav.length < 3244 || wav.length > 1_000_000) throw new Refused(400, "bad_sound");
     wallet.spend("speech", ((wav.length - 44) / 32000) * PRICE.speechSecond);
-    return { said: await api.speechToText(wav, "audio/wav", { language: BOOKS[STORY.lang].code, mode: "transcribe" }).catch((e) => { if (e.code === "no_speech") return ""; throw e; }) };
+    const said = await api.speechToText(wav, "audio/wav", { language: BOOKS[STORY.lang].code, mode: "transcribe" }).catch((e) => { if (e.code === "no_speech") return ""; throw e; });
+    if (!said) console.log(`${((wav.length - 44) / 32000).toFixed(1)} s of sound had no words in it`); // never the sound or the words
+    return { said };
   }
   /** Which events came through in this text. ids: positions in the story's list of events. */
   async function came(text, ids) {

@@ -5,15 +5,16 @@ const $ = (id) => document.getElementById(id), key = location.hash.slice(1);
 const saved = JSON.parse(localStorage.getItem("amma") ?? "{}");
 const set = { lang: "ml", size: "medium", speed: "1", pause: 700, preview: "yes", phones: "wired", ...saved };
 const MISSED = 0.3; // fixed before the test: clear misses scored about 0.02, her own words 0.33 and above
-let ctx, turns, stream, page, clips = [], run = null, now = null, frames = [], playing = null, lock = null, leak = null, bellPeak = 0;
+const testing = new URLSearchParams(location.search).has("test"); // the settings and numbers are only for Gokul's own tests
+let ctx, turns, stream, ear, source, devices = [], page, clips = [], run = null, now = null, frames = [], playing = null, lock = null, leak = null, bellPeak = 0;
 
 const show = (id) => { for (const s of document.querySelectorAll("section")) s.hidden = s.id !== id; document.body.dataset.state = id; $("msg").textContent = ""; scrollTo(0, 0); };
 const say = (t, bad) => { $("msg").textContent = t; $("msg").className = bad ? "error" : "soft"; };
-const ERR = { unclear_photo: "The page isn't clear. Hold the phone straight above it, in good light, and try again.", not_a_photo: "That file couldn't be opened.", test_limit: "The test's credit limit has been reached.", wrong_link: "Open the full link, with the part after #." };
+const ERR = testing ? { unclear_photo: "The page isn't clear. Hold the phone straight above it, in good light, and try again.", not_a_photo: "That file couldn't be opened.", test_limit: "The test's credit limit has been reached.", wrong_link: "Open the full link, with the part after #." } : { test_limit: "இன்றைய சோதனை முடிந்துவிட்டது. நன்றி!", wrong_link: "இணைப்பு முழுமையாக இல்லை. அனுப்பிய முழு இணைப்பைத் திறக்கவும்." };
 async function api(path, body) {
   const r = await fetch(path, { method: "POST", headers: { "x-key": key }, body });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(ERR[d.error] ?? `Something went wrong (${d.error ?? r.status}).`);
+  if (!r.ok) throw new Error(ERR[d.error] ?? (testing ? `Something went wrong (${d.error ?? r.status}).` : "ஏதோ தவறு நடந்தது. மீண்டும் முயலவும்."));
   return d;
 }
 
@@ -61,7 +62,7 @@ function trim(x) {
 }
 async function loadClip(id) {
   const r = await fetch(`/amma/clip/${id}`, { headers: { "x-key": key } });
-  if (!r.ok) throw new Error("A whisper didn't arrive. Please try again.");
+  if (!r.ok) throw new Error(testing ? "A whisper didn't arrive. Please try again." : "கதை முழுதாக வரவில்லை. மீண்டும் முயலவும்.");
   const raw = await ctx.decodeAudioData(await r.arrayBuffer()), x = stretch(trim(raw.getChannelData(0)), raw.sampleRate, Number(set.speed));
   const b = ctx.createBuffer(1, x.length, raw.sampleRate);
   b.copyToChannel(Float32Array.from(x), 0);
@@ -83,13 +84,15 @@ async function openMic() {
   ctx ??= new AudioContext({ latencyHint: "interactive" });
   await ctx.resume();
   if (stream?.active) return;
-  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, autoGainControl: false, noiseSuppression: true, channelCount: 1 } });
+  ear?.disconnect(); source?.disconnect(); if (ear) ear.port.onmessage = null; // the microphone changed: forget the old one
+  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, autoGainControl: true, noiseSuppression: true, channelCount: 1 } });
   await ctx.audioWorklet.addModule("/amma/ear.js");
-  const cut = new BiquadFilterNode(ctx, { type: "highpass", frequency: 120 }), ear = new AudioWorkletNode(ctx, "ear", { numberOfOutputs: 0 });
-  ctx.createMediaStreamSource(stream).connect(cut).connect(ear);
-  turns = new Turns();
+  const cut = new BiquadFilterNode(ctx, { type: "highpass", frequency: 120 }); ear = new AudioWorkletNode(ctx, "ear", { numberOfOutputs: 0 });
+  source = ctx.createMediaStreamSource(stream); source.connect(cut).connect(ear);
+  turns ??= new Turns(); devices = await audioDevices();
   ear.port.onmessage = ({ data }) => hearFrame(data);
 }
+const audioDevices = async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind.startsWith("audio") && d.deviceId).map((d) => d.kind + d.deviceId);
 function hearFrame(f) {
   frames.push(f); if (frames.length > 4000) frames.shift();
   if (document.body.dataset.state === "check") bellPeak = Math.max(bellPeak, f.level);
@@ -98,6 +101,8 @@ function hearFrame(f) {
     const piece = tell.frame(f.t, f.level), part = run.parts[run.at];
     $("again").style.setProperty("--level", tell.from === null ? 0 : Math.min(1, f.level * 8).toFixed(2));
     if (tell.first !== null && part.silence === undefined) part.silence = Math.round((tell.first - run.lastTalk) * 1000);
+    if (tell.first !== null && !part.noticed) { part.noticed = true; $("signText").textContent = TELL.heard; }
+    part.loudest = Math.max(part.loudest ?? 0, +f.level.toFixed(4));
     if (tell.last !== null) run.lastTalk = tell.last;
     if (piece) hearPiece(run.at, piece);
     return;
@@ -114,10 +119,12 @@ function hearFrame(f) {
 function wav(from, to) {
   const pcm = frames.filter((f) => f.t >= from && f.t <= to).flatMap((f) => f.pcm), all = new Float32Array(pcm.reduce((n, p) => n + p.length, 0));
   let at = 0; for (const p of pcm) { all.set(p, at); at += p.length; }
+  let peak = 0; for (const x of all) peak = Math.max(peak, Math.abs(x));
+  const gain = peak > 0 && peak < 0.4 ? Math.min(20, 0.4 / peak) : 1; // a quiet phone microphone is made louder before it is read
   const step = ctx.sampleRate / 16000, n = Math.floor(all.length / step), v = new DataView(new ArrayBuffer(44 + n * 2));
   [["RIFF", 0], ["WAVE", 8], ["fmt ", 12], ["data", 36]].forEach(([s, p]) => [...s].forEach((c, i) => v.setUint8(p + i, c.charCodeAt(0))));
   v.setUint32(4, 36 + n * 2, true); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); v.setUint32(40, n * 2, true);
-  for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let j = Math.floor(i * step); j < (i + 1) * step && j < all.length; j++) { s += all[j]; c++; } v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s / c)) * 32767, true); }
+  for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let j = Math.floor(i * step); j < (i + 1) * step && j < all.length; j++) { s += all[j]; c++; } v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, (gain * s) / c)) * 32767, true); }
   return v.buffer;
 }
 /** Goes to the server while she carries on. Nothing waits for it. */
@@ -169,6 +176,8 @@ $("stop").onclick = () => endRun(false);
 
 // The whole story, told in one of two ways
 let tell = null, playTurn = null;
+const TELL = testing ? { listen: "Listen. Let your child look at the picture.", yours: "Tell it your way. Tap when you're ready.", heard: "I can hear you. Tap when you've finished.", next: "Next picture ➜", last: "Finish ✓" }
+  : { listen: "கேளுங்கள். குழந்தை படத்தைப் பார்க்கட்டும்.", yours: "இப்போது உங்கள் வார்த்தைகளில் சொல்லுங்கள்.", heard: "உங்கள் குரல் கேட்கிறது ✓", next: "அடுத்த படம் ➜", last: "கதை முடிந்தது ✓" };
 const EVENT_KEPT = 0.5; // fixed before the test
 function showPicture(part) { const src = `/story/${page.pictures[part]}.jpg`; if (!$("picture").src.endsWith(src)) $("picture").src = src; }
 /** Sends one stretch of sound to become words, while she carries on. */
@@ -185,7 +194,7 @@ async function playPart(why) {
   const mine = (playTurn = {}), i = run.at, part = run.parts[i];
   restTelling();
   if (why === "button") part.asked++;
-  now = null; turns.stop(); showPicture(i); sign("whisper"); $("signText").textContent = "Listen. Let your child look at the picture."; $("nextPicture").disabled = true;
+  now = null; turns.stop(); showPicture(i); sign("whisper"); $("signText").textContent = TELL.listen; $("nextPicture").disabled = true; $("nextPicture").textContent = i === run.parts.length - 1 ? TELL.last : TELL.next;
   [...$("dots").children].forEach((d, k) => { d.className = k < i ? "done" : k === i ? "now" : ""; }); document.body.dataset.phrase = i;
   for (const [k, p] of page.phrases.entries()) {
     if (p.part !== i) continue;
@@ -193,23 +202,27 @@ async function playPart(why) {
     await new Promise((r) => setTimeout(r, p.ends ? 350 : 80));
     if (playTurn !== mine) return;
   }
-  tell = new Telling(turns); sign("waiting"); $("signText").textContent = "Tell it your way. Tap when you're ready."; $("nextPicture").disabled = false;
+  tell = new Telling(turns); tell.since = ctx.currentTime; part.noticed = false; sign("waiting"); $("signText").textContent = TELL.yours; $("nextPicture").disabled = false;
 }
 function restTelling() {
   if (!tell) return;
-  const piece = tell.finish(ctx.currentTime); run.parts[run.at].stretches.push(...tell.stretches); tell = null;
+  const t = tell, piece = t.finish(ctx.currentTime), part = run.parts[run.at]; part.stretches.push(...t.stretches); tell = null;
   if (piece) hearPiece(run.at, piece);
+  // Nothing was loud enough to count as speech. Send the sound anyway, so a quiet voice is never lost.
+  else if (t.first === null && ctx.currentTime - t.since > 1.5) { part.tooQuiet = true; hearPiece(run.at, { from: Math.max(t.since, ctx.currentTime - 27), to: ctx.currentTime }); }
 }
 $("nextPicture").onclick = () => { if (!tell) return; restTelling(); checkPart(run.at); if (++run.at < run.parts.length) playPart("next"); else endStory(true); };
 
 async function getStory(how) {
+  $("start").disabled = true;
   try {
-    say("Getting your microphone…"); await openMic();
-    say("Getting the story ready…"); page = await api("/amma/story"); page.story = how;
+    say(testing ? "Getting your microphone…" : "மைக்கைத் தயார் செய்கிறோம்…"); await openMic();
+    say(testing ? "Getting the story ready…" : "கதையைத் தயார் செய்கிறோம்…"); page = await api("/amma/story"); page.story = how;
     clips = await Promise.all(page.phrases.map((p) => loadClip(p.clip))); page.pictures.forEach((n) => { new Image().src = `/story/${n}.jpg`; });
     set.heardIt = false; checkPhones();
-  } catch (e) { say(e.name === "NotAllowedError" ? "The microphone is blocked. Allow it for this site, then try again." : e.message, true); }
+  } catch (e) { say(e.name === "NotAllowedError" ? (testing ? "The microphone is blocked. Allow it for this site, then try again." : "மைக்கிற்கு அனுமதி தேவை. அனுமதி கொடுத்துவிட்டு மீண்டும் தொடங்குங்கள்.") : e.name === "TypeError" && !testing ? "இணைய இணைப்பு இல்லை. மீண்டும் முயலவும்." : e.message, true); } finally { $("start").disabled = false; }
 }
+$("start").onclick = () => getStory("picture");
 $("byPicture").onclick = () => getStory("picture"); $("byPhrase").onclick = () => getStory("phrase");
 function startStory() {
   Object.assign(run, { story: page.story, id: page.id, size: "medium", photo: "none", at: 0, lastTalk: ctx.currentTime, parts: page.pictures.map(() => ({ pieces: [], stretches: [], asked: 0 })) });
@@ -223,7 +236,7 @@ async function endStory(whole) {
   const r = run; playTurn = null;
   r.parts.forEach((p, i) => { if (!p.checking && p.pieces.length) checkPart(i); });
   run = now = null; turns.stop(); hush(); lock?.release(); lock = null;
-  r.wholePage = whole; show("done"); $("numbers").replaceChildren(); $("events").replaceChildren(); $("missed").replaceChildren(); say("Listening back to your story…");
+  r.wholePage = whole; show("done"); $("numbers").replaceChildren(); $("events").replaceChildren(); $("missed").replaceChildren(); say(testing ? "Listening back to your story…" : "உங்கள் கதையைப் பார்க்கிறோம்…");
   await Promise.all(r.parts.map((p) => p.checking));
   const score = page.events.map((e, k) => { const p = r.parts[e.part], at = page.events.flatMap((x, j) => (x.part === e.part ? [j] : [])).indexOf(k); return p.kept?.[at] ?? 0; });
   const all = r.parts.map((p) => p.said).filter(Boolean).join(" "), left = score.flatMap((s, k) => (s < EVENT_KEPT ? [k] : []));
@@ -237,8 +250,11 @@ async function endStory(whole) {
   const rows = [["Way of telling", r.story === "picture" ? "One picture at a time" : "Phrase by phrase"], [`Silence before each ${unit}, usual`, s(result.silence.usual)], ["Longest silence", s(result.silence.longest)], ["You spoke without a break, usual", s(result.speaking.usual)], ["Longest without a break", s(result.speaking.longest)], ["Main events that came through", `${result.eventsKept} of ${events.length}`], ["You asked again", result.asks], ["Earphones", r.phones]];
   $("numbers").replaceChildren(...rows.map((x) => { const tr = document.createElement("tr"); tr.append(...x.map((c) => Object.assign(document.createElement("td"), { textContent: c }))); return tr; }));
   const list = (title, items) => { if (!items.length) return []; const ul = document.createElement("ul"); ul.append(...items.map((e) => Object.assign(document.createElement("li"), { textContent: e.event }))); return [Object.assign(document.createElement("h2"), { textContent: title }), ul]; };
-  $("events").replaceChildren(...list("✓ Your child heard", events.filter((e) => e.kept)), ...list("For another time", events.filter((e) => !e.kept)), Object.assign(document.createElement("h2"), { textContent: "Ask your child" }), Object.assign(document.createElement("p"), { textContent: page.question }), Object.assign(document.createElement("p"), { className: "soft", textContent: page.credit }));
-  document.body.dataset.result = JSON.stringify(result); say(r.unheard ? `Some of your telling couldn't be checked: ${r.unheard}` : "", Boolean(r.unheard)); endRun.last = result; answers = {}; drawAnswers();
+  $("events").replaceChildren(...list(testing ? "✓ Your child heard" : "✓ உங்கள் குழந்தை கேட்டவை", events.filter((e) => e.kept)), ...list(testing ? "For another time" : "அடுத்த முறை சொல்லலாம்", events.filter((e) => !e.kept)), Object.assign(document.createElement("h2"), { textContent: testing ? "Ask your child" : "குழந்தையிடம் கேளுங்கள்" }), Object.assign(document.createElement("p"), { textContent: page.question }), Object.assign(document.createElement("p"), { className: "soft", textContent: page.credit }));
+  document.body.dataset.result = JSON.stringify(result); say(r.unheard ? (testing ? `Some of your telling couldn't be checked: ${r.unheard}` : "நீங்கள் சொன்னதில் சில பகுதிகளைச் சரிபார்க்க முடியவில்லை.") : "", Boolean(r.unheard)); endRun.last = result; answers = {}; drawAnswers();
+  // Saved at once: many people close the page here. Their answers follow, with the same id.
+  const { lastTalk, ...whole_ } = result; result.id = crypto.randomUUID(); result.saved = true;
+  keep([...unsent(), { ...whole_, story: r.story, storyId: r.id, id: result.id, stranger: !testing }]); sendAll().catch(() => {});
 }
 
 async function playAll() {
@@ -247,7 +263,7 @@ async function playAll() {
   for (const c of clips) { await new Promise((r) => play(c, r)); await new Promise((r) => setTimeout(r, 250)); if (playAll.turn !== mine) return; }
   toStart(true);
 }
-function toStart(heardIt) { playAll.turn = null; hush(); show("ready2"); set.heardIt ||= heardIt; $("readyTitle").textContent = "Ready"; $("hearAll").hidden = Boolean(page.story); $("readyText").textContent = page.story === "picture" ? "For each picture, listen to the whole part while your child looks. Then tell it in your own words, as long as you like. Tap Next picture when you have finished." : "Listen, then say it your way. The next whisper comes when you pause."; }
+function toStart(heardIt) { if (!testing && page.story) return startRun(); playAll.turn = null; hush(); show("ready2"); set.heardIt ||= heardIt; $("readyTitle").textContent = "Ready"; $("hearAll").hidden = Boolean(page.story); $("readyText").textContent = page.story === "picture" ? "For each picture, listen to the whole part while your child looks. Then tell it in your own words, as long as you like. Tap Next picture when you have finished." : "Listen, then say it your way. The next whisper comes when you pause."; }
 function startRun() {
   run = { lang: set.lang, size: set.size, speed: Number(set.speed), pauseMs: set.pause, previewed: Boolean(set.heardIt), phones: set.phones, photo: page.ready ? "none" : { agree: page.agree, printed: page.printed }, cutBy: page.by, leak, outputLatencyMs: Math.round(late() * 1000), asked: 0, lastTalk: null, phrases: [] };
   turns.pauseMs = set.pause; turns.earlyMs = Math.min(350, set.pause - 100);
@@ -279,7 +295,9 @@ const drawAnswers = () => { for (const row of document.querySelectorAll("[data-a
 for (const row of document.querySelectorAll("[data-ask]")) row.onclick = (e) => { const b = e.target.closest("button"); if (b) { answers[row.dataset.ask] = b.value; drawAnswers(); } };
 // A result that can't be sent stays on the phone and goes with the next one
 const unsent = () => JSON.parse(localStorage.getItem("amma-unsent") ?? "[]"), keep = (list) => localStorage.setItem("amma-unsent", JSON.stringify(list));
-async function sendAll() {
+let sending = Promise.resolve();
+const sendAll = () => (sending = sending.catch(() => {}).then(sendWaiting)); // one at a time, so nothing is sent twice
+async function sendWaiting() {
   let d = null;
   for (let list = unsent(); list.length; list = unsent()) { d = await api("/amma/run", JSON.stringify(list[0])); keep(unsent().slice(1)); }
   return d;
@@ -287,8 +305,8 @@ async function sendAll() {
 $("save").onclick = async () => {
   if (!endRun.last) return;
   const { lastTalk, ...result } = endRun.last;
-  keep([...unsent(), { id: crypto.randomUUID(), ...result, ...answers, note: $("note").value }]); endRun.last = null; $("note").value = ""; show("setup");
-  try { const d = await sendAll(); say(`✓ Saved on the computer (${d.runs} so far). About ${d.spent.toFixed(1)} of ${d.limit} credits used.`); } catch { say("The computer can't be reached. Your result is safe on this phone and will be sent when you reopen this page.", true); }
+  keep([...unsent(), result.saved ? { answersFor: result.id, ...answers, note: $("note").value } : { id: crypto.randomUUID(), ...result, ...answers, note: $("note").value }]); endRun.last = null; $("note").value = ""; show("setup");
+  try { const d = await sendAll(); say(testing ? `✓ Saved on the computer. About ${d.spent.toFixed(1)} of ${d.limit} credits used.` : "✓ நன்றி!"); } catch { say(!testing ? "இணைப்பு இல்லை. உங்கள் பதில் இந்த ஃபோனில் உள்ளது; இந்தப் பக்கத்தை மீண்டும் திறந்தால் அனுப்பப்படும்." : "The computer can't be reached. Your result is safe on this phone and will be sent when you reopen this page.", true); }
 };
 
 // Getting ready
@@ -310,10 +328,28 @@ function bell() {
 }
 function checkPhones() { show("check"); bellPeak = 0; const quiet = turns.floor; setTimeout(() => { bell(); setTimeout(() => { leak = { room: +quiet.toFixed(4), withBell: +bellPeak.toFixed(4) }; }, 1300); }, 400); }
 $("bell").onclick = bell;
-$("hear").onclick = () => (set.preview === "yes" && !page.story ? playAll() : toStart(false));
+$("hear").onclick = async () => {
+  if (paused) { // carry on with the same picture
+    try { await openMic(); } catch { return say(testing ? "The microphone is blocked." : "மைக்கிற்கு அனுமதி தேவை.", true); }
+    paused = false; show("read"); return playPart("back");
+  }
+  return firstHear();
+};
+let paused = false;
+const firstHear = () => (set.preview === "yes" && !page.story ? playAll() : toStart(false));
 $("begin").onclick = startRun; $("hearAll").onclick = playAll;
 // Earphones pulled out: stop at once, before the phone's speaker can talk to the child
-navigator.mediaDevices?.addEventListener("devicechange", () => { if (["read", "ready2"].includes(document.body.dataset.state) && clips.length) { playAll.turn = playTurn = tell = null; hush(); turns.stop(); run = now = null; checkPhones(); say("Your earphones changed, so we stopped.", true); } });
-document.addEventListener("visibilitychange", () => { if (document.hidden) hush(); else if (run?.story === "picture" && !tell) playPart("back"); else if (run && now) whisperPhrase(now.i, "back"); });
+navigator.mediaDevices?.addEventListener("devicechange", async () => {
+  // Bluetooth earphones report changes when the microphone opens. Only a device that has gone matters.
+  const now_ = await audioDevices(), gone = devices.some((d) => !now_.includes(d)); devices = now_;
+  if (!gone) return;
+  if (run?.story === "picture" && document.body.dataset.state === "read") {
+    playTurn = null; hush(); restTelling(); turns.stop(); stream?.getTracks().forEach((t) => t.stop()); paused = true; checkPhones();
+    return say(testing ? "Your earphones changed, so we paused. Your story is safe." : "இயர்போன் மாறியது. மீண்டும் மாட்டிவிட்டுத் தொடருங்கள்.", true);
+  }
+  if (["read", "ready2"].includes(document.body.dataset.state) && clips.length) { playAll.turn = playTurn = tell = null; hush(); turns.stop(); run = now = null; checkPhones(); say("Your earphones changed, so we stopped.", true); } });
+document.addEventListener("visibilitychange", () => { if (document.hidden) return hush(); ctx?.resume(); if (paused) return; if (run?.story === "picture" && !tell) playPart("back"); else if (run && now) whisperPhrase(now.i, "back"); });
 drawSettings();
-if (unsent().length) sendAll().then(() => say("✓ Your earlier results have now been saved."), () => {});
+$("test").hidden = !testing; $("stranger").hidden = testing; document.body.classList.toggle("testing", testing);
+if (testing) for (const el of document.querySelectorAll("[data-en]")) el.textContent = el.dataset.en;
+if (unsent().length) sendAll().then(() => testing && say("✓ Your earlier results have now been saved."), () => {});
