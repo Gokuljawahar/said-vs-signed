@@ -3,7 +3,7 @@
   "main": "src/worker.mjs",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./public", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
-  "d1_databases": [{ "binding": "DB", "database_name": "pakkam", "database_id": "local" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "pakkam", "database_id": "dae8daa4-41ca-4b18-bfe8-3a63cf7ed80c" }],
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "2712", "simple": { "limit": 20, "period": 60 } }],
   "vars": { "DAILY_PAISE": "3000" },
   "observability": { "enabled": true }
