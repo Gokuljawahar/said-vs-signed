@@ -141,7 +141,10 @@ export function makeAmma({ key, dir = DIR, limit = 100, api = { readImage, speec
       if (route === "POST /amma/told") return reply(200, await told(await body(1_000_000)));
       if (route === "POST /amma/came") { const d = JSON.parse(await body(60_000)); return reply(200, await came(d.text, d.ids)); }
       if (route === "POST /amma/heard") return reply(200, await heard(await body(1_000_000), q.get("page"), size, Number(q.get("i"))));
-      if (route === "POST /amma/run") { appendFileSync(new URL("runs.jsonl", dir), JSON.stringify({ at: new Date().toISOString(), ...JSON.parse(await body(200_000)) }) + "\n"); return reply(200, { spent: wallet.spent, limit, runs: readFileSync(new URL("runs.jsonl", dir), "utf8").trim().split("\n").length }); }
+      if (route === "POST /amma/run") {
+        const { at: place, ...run } = JSON.parse(await body(200_000)); // the page calls the picture she reached "at", counted from 0
+        appendFileSync(new URL("runs.jsonl", dir), JSON.stringify({ ...run, ...(Number.isInteger(place) ? { lastPicture: place + 1 } : {}), at: new Date().toISOString() }) + "\n");
+        return reply(200, { spent: wallet.spent, limit, runs: readFileSync(new URL("runs.jsonl", dir), "utf8").trim().split("\n").length }); }
       throw new Refused(404, "not_found");
     } catch (e) {
       if (!(e instanceof Refused)) console.error("request failed:", e.code ?? e.name);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, existsSync, readdirSync } from "node:fs";
+import { mkdtempSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -140,4 +140,11 @@ test("every line the app speaks can be fetched, and nothing else in the folder",
   const get = (n) => fetch(`http://127.0.0.1:${s.address().port}/amma/voice/${n}`).then((r) => r.status);
   for (const n of Object.keys(LINES)) assert.equal(await get(`${n}.mp3`), 200, n);
   assert.notEqual(await get("index.json"), 200);
+}));
+test("a saved run keeps its date and time, and the picture she reached has its own name", () => withServer(fake, 9, async (go, dir) => {
+  assert.equal((await go("/amma/run", JSON.stringify({ id: "x", at: 10, eventsKept: 9 })))[0], 200);
+  assert.equal((await go("/amma/run", JSON.stringify({ answersFor: "x", ease: "easy" })))[1].runs, 2);
+  const [run, answer] = readFileSync(new URL("runs.jsonl", dir), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  assert.ok(Math.abs(Date.now() - Date.parse(run.at)) < 60_000); assert.equal(run.lastPicture, 11); assert.equal(run.eventsKept, 9);
+  assert.ok(Date.parse(answer.at)); assert.equal(answer.lastPicture, undefined);
 }));
