@@ -27,7 +27,7 @@ We tried the translation API first. In our tests it turned "I cried a lot at thi
 [`src/story.mjs`](src/story.mjs) finds the story in a web page with plain code, so opening a story costs nothing.
 
 ## Good to know
-- Some sites block automatic readers or load their text later. Pakkam then asks you to paste the text.
+- It works with any public page. There is no list of sites. If the plain page has no story, a real browser (Cloudflare Browser Run, free plan, 10 minutes a day) opens it. If a site still refuses, or needs a login, Pakkam asks you to paste the text.
 - Each story shows a link to where it came from, and pages ask search engines not to list them.
 - Anyone with a story's link can open it and hear its voices. Whoever added it can delete it, and people can delete their own voices.
 - A recording goes to Sarvam only if someone asks what it says.

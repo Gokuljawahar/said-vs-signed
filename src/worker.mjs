@@ -16,24 +16,27 @@ async function bytes(source, max, strict = true) {
 }
 
 /** Opens a public link. Every jump is checked again, so a link can't lead somewhere private. */
-async function openLink(web, input, own) {
-  let url = safeUrl(input, own); if (!url) throw new Refuse(400, "bad_link");
+async function openLink(web, browser, input, own) {
+  let url = safeUrl(input, own), found = null; if (!url) throw new Refuse(400, "bad_link"); const enough = (s) => s && s.lines.join("").length >= 250;
   try {
     for (let hop = 0; hop < 5; hop++) {
       const r = await web(url.href, { redirect: "manual", headers: { "user-agent": "Mozilla/5.0 (compatible; PakkamReader/1.0)", accept: "text/html,text/plain;q=0.9" }, signal: AbortSignal.timeout(15_000) });
-      if (r.status >= 300 && r.status < 400) { url = safeUrl(new URL(r.headers.get("location") ?? "", url).href, own); if (!url) break; continue; }
+      if (r.status >= 300 && r.status < 400) { url = safeUrl(new URL(r.headers.get("location") ?? "", url).href, own); if (!url) throw new Refuse(422, "no_story"); continue; }
       const type = r.headers.get("content-type") ?? "text/html"; if (!r.ok || !/text\/(html|plain)|xhtml/i.test(type)) break;
       const raw = await bytes(r, MAX.page, false), name = type.match(/charset=["']?([\w-]+)/i)?.[1] ?? new TextDecoder("latin1").decode(raw.subarray(0, 2048)).match(/charset=["']?([\w-]+)/i)?.[1] ?? "utf-8";
-      let decoder; try { decoder = new TextDecoder(name); } catch { decoder = new TextDecoder(); } const text = decoder.decode(raw), story = /text\/plain/i.test(type) ? storyFromText(text) : storyFrom(text); if (story) return { ...story, url: url.href }; break;
+      let decoder; try { decoder = new TextDecoder(name); } catch { decoder = new TextDecoder(); } const text = decoder.decode(raw), story = /text\/plain/i.test(type) ? storyFromText(text) : storyFrom(text); if (enough(story)) return { ...story, url: url.href }; found = story; break;
     }
-  } catch (e) { if (!e.status) console.error("link", e.name); }
+  } catch (e) { if (e.code === "no_story") throw e; if (!e.status) console.error("link", e.name); }
+  // Many sites build their page with JavaScript, so nothing is there until a browser runs it. Slower, so it's the second try.
+  try { const seen = browser && storyFrom(await browser(url.href)); if (seen && (!found || seen.lines.join("").length > found.lines.join("").length)) found = seen; } catch (e) { console.error("browser", e.message); }
+  if (found) return { ...found, url: url.href };
   throw new Refuse(422, "no_story");
 }
 /** Where each part of a story starts, so a long one is translated only as far as it's read. */
 function partsOf(lines) { const parts = []; let n = Infinity; lines.forEach((l, i) => { if (n + l.length > PART) { parts.push(i); n = 0; } n += l.length; }); return parts; }
 
 /** The web and the Sarvam calls are passed in, so tests never spend money. */
-export function createApp({ web, ...sarvam }) {
+export function createApp({ web, browser, ...sarvam }) {
   /** Counted before each paid call. One statement, so two people at once can't pass the limit. */
   async function spend(env, paise) {
     const limit = Number(env.DAILY_PAISE), day = new Date(Date.now() + 19_800_000).toISOString().slice(0, 10);
@@ -46,7 +49,7 @@ export function createApp({ web, ...sarvam }) {
 
   async function add({ env, request, url }) {
     let b; try { b = JSON.parse(new TextDecoder().decode(await bytes(request, MAX.text))); } catch (e) { throw e.status ? e : new Refuse(400, "bad_link"); }
-    const story = typeof b?.text === "string" ? storyFromText(b.text) : await openLink(web, b?.url, url.hostname); if (!story) throw new Refuse(422, "no_story");
+    const story = typeof b?.text === "string" ? storyFromText(b.text) : await openLink(web, browser && ((u) => browser(env, u)), b?.url, url.hostname); if (!story) throw new Refuse(422, "no_story");
     const id = secret(), key = secret(); await env.DB.prepare("INSERT INTO stories (id, title, url, language, lines, owner, made) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, story.title, story.url ?? null, languageOf(story.lines), JSON.stringify(story.lines), await hash(key), Date.now()).run();
     return json({ id, key, title: story.title }, 201);
   }
@@ -100,4 +103,10 @@ export function createApp({ web, ...sarvam }) {
     } catch (e) { if (!e.status) console.error(url.pathname.split("/").slice(0, 3).join("/"), e.code ?? e.message); return json({ error: e.code ?? "service_error" }, e.status ?? (e.code ? 502 : 500)); }
   } };
 }
-export default createApp({ web: (u, o) => fetch(u, o), hear, translate, translateLines, speak });
+/** Cloudflare's browser. It says it's a bot, so a site can still refuse it. */
+async function browser(env, url) {
+  const open = () => env.BROWSER.quickAction("content", { url, rejectResourceTypes: ["image", "media", "font", "stylesheet"], gotoOptions: { waitUntil: "networkidle2", timeout: 20_000 } }).catch((e) => new Response(e.message, { status: 500 })); let r = await open();
+  for (let i = 0; !r.ok && i < (r.status === 429 ? 3 : 1); i++) { await r.body?.cancel(); await new Promise((ok) => setTimeout(ok, Math.min(Number(r.headers.get("retry-after")) || (r.status === 429 ? 5 : 2), 10) * 1000)); r = await open(); } // the free plan opens only a few at once
+  if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 120)}`); const t = await r.text(); if (!t.startsWith("{")) return t.slice(0, MAX.page); const d = JSON.parse(t); return String(d.result ?? "").slice(0, MAX.page);
+}
+export default createApp({ web: (u, o) => fetch(u, o), browser, hear, translate, translateLines, speak });

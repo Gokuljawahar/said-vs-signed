@@ -1,5 +1,6 @@
 // Finds the story in a web page. Plain code: menus, links, scripts and comments are left behind.
-const MAX_LINES = 600, LONG = 700;
+const MAX_LINES = 3000, LONG = 700;
+const BLOCKED = /security service to protect|verify (that )?you are (a )?human|enable javascript and cookies|checking your browser|unusual traffic|access denied|complete the captcha/i;
 const NAMED = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ldquo: "“", rdquo: "”", lsquo: "‘", rsquo: "’", mdash: "—", ndash: "–", hellip: "…", eacute: "é", egrave: "è", shy: "" };
 const decode = (s) => s.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|([a-z]+));/gi, (all, hex, dec, name) => { if (name) return NAMED[name.toLowerCase()] ?? all; const n = hex ? parseInt(hex, 16) : +dec; return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ""; });
 const clean = (s) => decode(s).replace(/[\s\u200b\ufeff]+/g, " ").trim();
@@ -23,6 +24,7 @@ export function storyFrom(html) {
   blocks.forEach((b, i) => { const v = b.menu ? -160 : b.line.length >= 60 ? Math.min(b.line.length, 500) : -12; if (score <= 0) { score = 0; from = i; } score += v; if (score > best.score) best = { score, from, to: i + 1 }; });
   if (best.score < 150) return null;
   const lines = blocks.slice(best.from, best.to).filter((b) => !b.menu && b.line !== title).flatMap((b) => cut(b.line)).slice(0, MAX_LINES);
+  const all = lines.join(" "); if (all.length < 1500 && BLOCKED.test(all)) return null;
   return lines.length ? { title: title || lines[0].slice(0, 60), lines } : null;
 }
 
