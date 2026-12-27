@@ -24,7 +24,7 @@ There is no sign-up, summary or quiz.
 
 We tried the translation API first. In our tests it turned "I cried a lot at this part" into "I'm such a crybaby", so the 105B model does it.
 
-[`src/story.mjs`](src/story.mjs) finds the story in a web page with plain code, so opening a story costs nothing.
+[`src/story.mjs`](src/story.mjs) finds the story in a web page with plain code, and leaves out text the page hides from readers. The 105B model then points out leftover adverts and notices. It can only remove lines, never write them.
 
 ## Good to know
 - It works with any public page. There is no list of sites. If the plain page has no story, a real browser (Cloudflare Browser Run, free plan, 10 minutes a day) opens it. If a site still refuses, or needs a login, Pakkam asks you to paste the text.

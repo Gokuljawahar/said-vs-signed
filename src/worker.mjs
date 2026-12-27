@@ -1,5 +1,5 @@
 // The whole server: brings in a story from a link, keeps voices on its lines, and translates both when asked.
-import { languageOf, safeUrl, storyFrom, storyFromText } from "./story.mjs"; import { hear, speak, translate, translateLines, TYPES, VOICES } from "./sarvam.mjs";
+import { languageOf, safeUrl, storyFrom, storyFromText } from "./story.mjs"; import { extras, hear, speak, translate, translateLines, TYPES, VOICES } from "./sarvam.mjs";
 
 const MAX = { page: 2_000_000, text: 300_000, sound: 1_500_000, notes: 200 }, PART = 2200;
 class Refuse extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
@@ -47,9 +47,14 @@ export function createApp({ web, browser, ...sarvam }) {
   const noteOf = async (env, id) => { const n = await env.DB.prepare("SELECT * FROM notes WHERE id = ?").bind(id).first(); if (!n) throw new Refuse(404, "gone"); return n; };
   const language = (url) => { const to = url.searchParams.get("to"); if (!Object.hasOwn(VOICES, to)) throw new Refuse(400, "bad_language"); return to; };
 
+  /** A last look by Sarvam. It can only remove lines, never write them, and the story is kept as it is if anything goes wrong. */
+  async function tidy(env, lines) {
+    try { await spend(env, 5); const drop = new Set(await sarvam.extras(lines, env.SARVAM_API_KEY)), kept = lines.filter((_, i) => !drop.has(i)), size = (l) => l.join("").length; if (size(kept) >= size(lines) * 0.6) return kept; } catch (e) { console.error("tidy", e.code ?? e.message); }
+    return lines;
+  }
   async function add({ env, request, url }) {
     let b; try { b = JSON.parse(new TextDecoder().decode(await bytes(request, MAX.text))); } catch (e) { throw e.status ? e : new Refuse(400, "bad_link"); }
-    const story = typeof b?.text === "string" ? storyFromText(b.text) : await openLink(web, browser && ((u) => browser(env, u)), b?.url, url.hostname); if (!story) throw new Refuse(422, "no_story");
+    const story = typeof b?.text === "string" ? storyFromText(b.text) : await openLink(web, browser && ((u) => browser(env, u)), b?.url, url.hostname); if (!story) throw new Refuse(422, "no_story"); if (story.url) story.lines = await tidy(env, story.lines);
     const id = secret(), key = secret(); await env.DB.prepare("INSERT INTO stories (id, title, url, language, lines, owner, made) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, story.title, story.url ?? null, languageOf(story.lines), JSON.stringify(story.lines), await hash(key), Date.now()).run();
     return json({ id, key, title: story.title }, 201);
   }
@@ -109,4 +114,4 @@ async function browser(env, url) {
   for (let i = 0; !r.ok && i < (r.status === 429 ? 3 : 1); i++) { await r.body?.cancel(); await new Promise((ok) => setTimeout(ok, Math.min(Number(r.headers.get("retry-after")) || (r.status === 429 ? 5 : 2), 10) * 1000)); r = await open(); } // the free plan opens only a few at once
   if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 120)}`); const t = await r.text(); if (!t.startsWith("{")) return t.slice(0, MAX.page); const d = JSON.parse(t); return String(d.result ?? "").slice(0, MAX.page);
 }
-export default createApp({ web: (u, o) => fetch(u, o), browser, hear, translate, translateLines, speak });
+export default createApp({ web: (u, o) => fetch(u, o), browser, extras, hear, translate, translateLines, speak });

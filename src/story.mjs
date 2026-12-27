@@ -6,6 +6,24 @@ const decode = (s) => s.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|([a-z]+));/gi,
 const clean = (s) => decode(s).replace(/[\s\u200b\ufeff]+/g, " ").trim();
 const letters = (s) => (s.match(/[\p{L}\p{M}]/gu) ?? []).length;
 
+const HIDDEN = /\shidden(?=[\s=>/])|style\s*=\s*["'][^"']*(?:display\s*:\s*none|visibility\s*:\s*hidden|(?:left|right|top|text-indent)\s*:\s*-\d{3,})/i;
+/** Removes what the page hides from its readers. Sites put advertising words there for search engines. */
+function visible(html) {
+  let out = "", from = 0; const open = /<([a-z][a-z0-9]*)\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi;
+  for (let m; (m = open.exec(html)); ) {
+    if (!HIDDEN.test(m[0]) || /\/>$/.test(m[0]) || /^(?:img|br|input|meta|link|hr|body|html)$/i.test(m[1])) continue;
+    const tags = new RegExp(`<(/?)${m[1]}\\b[^>]*>`, "gi"); tags.lastIndex = open.lastIndex; let deep = 1, t; while (deep && (t = tags.exec(html))) deep += t[1] ? -1 : 1;
+    if (deep) continue; out += html.slice(from, m.index) + "\u0001"; from = open.lastIndex = tags.lastIndex;
+  }
+  return out + html.slice(from);
+}
+const ENDS = /[.!?…।]["”’')\]*]*$/;
+/** Drops scraps before and after the story, such as "Font size:". A chapter name just before the first sentence stays. */
+function trim(lines) {
+  let a = lines.findIndex((l) => ENDS.test(l)), b = lines.findLastIndex((l) => ENDS.test(l)) + 1; if (a < 0) return lines; if (a > 0 && lines[a - 1].length < 90 && !lines[a - 1].endsWith(":")) a--;
+  const kept = lines.slice(a, b), size = (l) => l.join("").length; return size(kept) >= size(lines) * 0.6 ? kept : lines; // a poem may have no full stops at all
+}
+
 /** Long paragraphs are cut at a sentence, so there is always a line to tap. */
 function cut(line) {
   if (line.length <= LONG) return [line]; const out = []; let now = "";
@@ -16,14 +34,15 @@ function cut(line) {
 export function storyFrom(html) {
   const find = (re) => { const m = html.match(re); return m ? clean(m[1].replace(/<[^>]*>/g, " ")) : ""; };
   const h1 = find(/<h1\b[^>]*>([\s\S]{1,400}?)<\/h1>/i), page = find(/<title\b[^>]*>([\s\S]{1,400}?)<\/title>/i), short = page.split(/\s+[|–—\-:»]\s+/)[0], shared = html.match(/<meta\b[^>]*property=["']og:title["'][^>]*>/i)?.[0].match(/content=(?:"([^"]*)"|'([^']*)')/i), title = (clean(shared?.[1] ?? shared?.[2] ?? "") || (h1 && h1.length < 120 && page.includes(h1) ? h1 : short || h1)).slice(0, 120);
-  const text = html.replace(/<!--[\s\S]*?-->/g, " ").replace(/(<[a-z][a-z0-9]*)\s(?:"[^"]*"|'[^']*'|[^'">])*>/gi, "$1>").replace(/<(script|style|noscript|svg|nav|header|footer|aside|form|select|button|iframe|table|figure|template|head)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "\u0001")
+  const text = visible(html.replace(/<!--[\s\S]*?-->/g, " ").replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")).replace(/(<[a-z][a-z0-9]*)\s(?:"[^"]*"|'[^']*'|[^'">])*>/gi, "$1>").replace(/<(script|style|noscript|svg|nav|header|footer|aside|form|select|button|iframe|table|figure|template|head)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "\u0001")
     .replace(/\s+/g, " ").replace(/<br\s*\/?>\s*(?:<br\s*\/?>\s*)+/gi, "\u0001").replace(/<\/?(?:p|div|h[1-6]|li|ul|ol|section|article|main|blockquote|center|hr|pre|td|tr|body|dd|dt|dl)\b[^>]*>/gi, "\u0001").replace(/<a\b[^>]*>/gi, "\u0002").replace(/<\/a\s*>/gi, "\u0003").replace(/<sup\b[^>]*>[\s\S]{0,80}?<\/sup>/gi, "").replace(/<br\s*\/?>/gi, " ").replace(/<[^>]*>/g, "");
-  const blocks = text.split("\u0001").map((b) => { const linked = [...b.matchAll(/\u0002([^\u0003]*)/g)].reduce((n, m) => n + m[1].length, 0), line = clean(b.replace(/[\u0002\u0003]/g, "")); return { line, menu: linked > line.length * 0.5 }; }).filter((b) => letters(b.line));
+  const found = text.split("\u0001").map((b) => { const linked = [...b.matchAll(/\u0002([^\u0003]*)/g)].reduce((n, m) => n + m[1].length, 0), line = clean(b.replace(/[\u0002\u0003]/g, "")); return { line, menu: linked > line.length * 0.5 }; }).filter((b) => letters(b.line));
+  const times = new Map(); for (const b of found) times.set(b.line, (times.get(b.line) ?? 0) + 1); const blocks = found.filter((b) => b.line.length < 60 || times.get(b.line) < 3); // the same long block all over the page
   // The story is the stretch of the page with the most writing. Menus and tiny scraps count against a stretch.
   let best = { score: 0 }, from = 0, score = 0;
   blocks.forEach((b, i) => { const v = b.menu ? -160 : b.line.length >= 60 ? Math.min(b.line.length, 500) : -12; if (score <= 0) { score = 0; from = i; } score += v; if (score > best.score) best = { score, from, to: i + 1 }; });
-  if (best.score < 150) return null;
-  const lines = blocks.slice(best.from, best.to).filter((b) => !b.menu && b.line !== title).flatMap((b) => cut(b.line)).slice(0, MAX_LINES);
+  if (best.score < 150) return null; const before = blocks[best.from - 1]; if (before && !before.menu && before.line.length < 90 && !before.line.endsWith(":")) best.from--; // a chapter name
+  const lines = trim(blocks.slice(best.from, best.to).filter((b) => !b.menu && b.line !== title).map((b) => b.line)).flatMap(cut).slice(0, MAX_LINES);
   const all = lines.join(" "); if (all.length < 1500 && BLOCKED.test(all)) return null;
   return lines.length ? { title: title || lines[0].slice(0, 60), lines } : null;
 }
