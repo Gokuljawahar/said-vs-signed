@@ -79,9 +79,10 @@ export function createApp({ web, browser, ...sarvam }) {
     try { await save(list, lines.length ? [place(env, id, start, lines)] : []); } catch { return json({ left: waiting.length + 1, again: true }); } // someone else reading brought in this part first
     return json({ start, lines, parts: partsOf(lines).map((p) => p + start), left: list.length });
   }
+  const notesOf = async (env, id) => (await env.DB.prepare("SELECT id, line, name FROM notes WHERE story = ? ORDER BY line, made, rowid").bind(id).all()).results;
   async function read({ env, id }) {
-    const s = await storyOf(env, id), pages = (await env.DB.prepare("SELECT start, lines, parts FROM pages WHERE story = ? ORDER BY start").bind(id).all()).results, { results } = await env.DB.prepare("SELECT id, line, name FROM notes WHERE story = ? ORDER BY line, made, rowid").bind(id).all();
-    const rest = JSON.stringify({ title: s.title, url: s.url, language: s.language, sample: !!s.sample, left: JSON.parse(s.waiting).length, notes: results }); // the saved text is passed on as it is: a whole novel is too much to unpack here
+    const s = await storyOf(env, id), pages = (await env.DB.prepare("SELECT start, lines, parts FROM pages WHERE story = ? ORDER BY start").bind(id).all()).results, notes = await notesOf(env, id);
+    const rest = JSON.stringify({ title: s.title, url: s.url, language: s.language, sample: !!s.sample, left: JSON.parse(s.waiting).length, notes }); // the saved text is passed on as it is: a whole novel is too much to unpack here
     return new Response(`${rest.slice(0, -1)},"pages":[${pages.map((p) => `{"start":${p.start},"lines":${p.lines},"parts":${p.parts}}`).join(",")}]}`, { headers: { "content-type": "application/json", "cache-control": "no-store" } });
   }
   async function leave({ env, id, request, url }) {
@@ -115,7 +116,7 @@ export function createApp({ web, browser, ...sarvam }) {
   }
 
   const at = (path) => RegExp(`^/api/${path.replace(":id", "([A-Za-z0-9_-]{4,40})")}$`), ROUTES = [
-    ["POST", at("stories"), add, "slow"], ["GET", at("stories/:id"), read], ["DELETE", at("stories/:id"), dropStory], ["POST", at("stories/:id/notes"), leave, "slow"], ["POST", at("stories/:id/more"), more, "slow"], ["POST", at("stories/:id/translation"), storyIn, "slow"],
+    ["POST", at("stories"), add, "slow"], ["GET", at("stories/:id"), read], ["DELETE", at("stories/:id"), dropStory], ["GET", at("stories/:id/notes"), async ({ env, id }) => { await storyOf(env, id); return json({ notes: await notesOf(env, id) }); }], ["POST", at("stories/:id/notes"), leave, "slow"], ["POST", at("stories/:id/more"), more, "slow"], ["POST", at("stories/:id/translation"), storyIn, "slow"],
     ["GET", at("notes/:id/sound"), async ({ env, id }) => { const n = await noteOf(env, id); return play(n.sound, n.type); }], ["POST", at("notes/:id/translation"), noteIn, "slow"],
     ["GET", at("notes/:id/translation-sound"), async ({ env, id, url }) => { const t = await kept(env, id, language(url)); if (!t?.sound) throw new Refuse(404, "gone"); return play(t.sound, "audio/mpeg"); }], ["DELETE", at("notes/:id"), dropNote]];
   return { async fetch(request, env) {

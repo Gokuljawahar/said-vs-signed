@@ -1,5 +1,7 @@
 # Pakkam (பக்கம்)
 
+A voice chat that lives between the paragraphs of a story. You talk at a line, your friend hears you when they read that far, and answers right there.
+
 **Paste a story link. Leave your voice on any line. Your friend hears you when they get there.**
 
 Live: https://pakkam.gokuljawahar.workers.dev
