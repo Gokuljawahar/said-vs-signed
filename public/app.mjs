@@ -27,7 +27,7 @@ function home() {
 }
 
 async function story(id) {
-  const s = await during(api(`/api/stories/${id}`)), mine = store.get("stories", []).find((x) => x.id === id), names = [...new Set(s.notes.map((n) => n.name))].join(", ");
+  const s = await during(api(`/api/stories/${id}`)); s.lines = s.pages.flatMap((p) => p.lines); s.parts = s.pages.flatMap((p) => p.parts.map((n) => n + p.start)); const mine = store.get("stories", []).find((x) => x.id === id), names = [...new Set(s.notes.map((n) => n.name))].join(", ");
   if (mine || !s.notes.length) return reading(id, s, mine);
   show(el("div.corners.stack", {}, el("h1", {}, s.title), el("p", {}, t(s.notes.length === 1 ? "waiting1" : "waiting", { x: s.notes.length, n: names })), el("p", {}, t("hear"))), button(".go", t("start"), async () => reading(id, s, mine, true)), s.sample && el("p.soft", {}, t("samplenote")));
 }
@@ -64,16 +64,28 @@ function reading(id, s, mine, aloud = false) {
     closeSheet = () => { gone = true; if (recorder?.state === "recording") recorder.stop(); quiet(); audio.pause(); sheet?.remove(); sheet = null; lines[i].classList.remove("on"); closeSheet = () => {}; };
   }
 
-  s.lines.forEach((text, i) => { lines[i] = el("p.line", s.sample ? {} : { tabIndex: 0, role: "button", onclick: () => { if (!String(getSelection())) record(i); }, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); record(i); } } }, text); slots[i] = el("div"); });
+  const draw = (text, i) => { lines[i] = el("p.line", s.sample ? {} : { tabIndex: 0, role: "button", onclick: () => { if (!String(getSelection())) record(i); }, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); record(i); } } }, text); slots[i] = el("div"); return [lines[i], slots[i]]; }, body = el("div.story", { lang: s.language }, s.lines.map(draw));
   s.notes.forEach((n) => slots[n.line].append(note(n)));
   // A translation is made part by part, only as far as someone reads.
   const nearby = new IntersectionObserver((seen) => seen.filter((x) => x.isIntersecting).forEach((x) => part(+x.target.dataset.part)), { rootMargin: "600px 0px" }), done = new Set();
-  async function part(p) { if (!inLang || done.has(p)) return; done.add(p); const to = inLang, end = s.parts[p + 1] ?? s.lines.length; for (let i = s.parts[p]; i < end; i++) lines[i].classList.add("busy"); try { const r = await during(api(`/api/stories/${id}/translation?to=${to}&part=${p}`, { method: "POST" })); if (to === inLang) r.lines.forEach((x, k) => { lines[r.from + k].textContent = x; lines[r.from + k].lang = to; }); } catch (e) { if (to === inLang) { done.delete(p); tell(e); } } finally { if (to === inLang) for (let i = s.parts[p]; i < end; i++) lines[i].classList.remove("busy"); } }
-  s.parts.forEach((at, p) => { lines[at].dataset.part = p; });
+  async function part(p) { if (!inLang || done.has(p)) return; done.add(p); const to = inLang, end = s.parts.find((x) => x > p) ?? s.lines.length; for (let i = p; i < end; i++) lines[i].classList.add("busy"); try { const r = await during(api(`/api/stories/${id}/translation?to=${to}&part=${p}`, { method: "POST" })); if (to === inLang) r.lines.forEach((x, k) => { lines[r.from + k].textContent = x; lines[r.from + k].lang = to; }); } catch (e) { if (to === inLang) { done.delete(p); tell(e); } } finally { if (to === inLang) for (let i = p; i < end; i++) lines[i].classList.remove("busy"); } }
+  s.parts.forEach((at) => { lines[at].dataset.part = at; });
   const pick = el("select", { "aria-label": t("readin"), onchange: () => { inLang = pick.value; done.clear(); nearby.disconnect(); s.lines.forEach((x, i) => { lines[i].textContent = x; lines[i].lang = s.language; lines[i].classList.remove("busy"); }); if (inLang) s.parts.forEach((at) => nearby.observe(lines[at])); } }, el("option", { value: "" }, t("original")), LANGUAGES.filter(([v]) => v !== s.language).map(([v, n]) => el("option", { value: v }, n)));
   const url = `${location.origin}/s/${id}`, send = button(".go.send", t("send"), async () => { if (navigator.share && matchMedia("(pointer:coarse)").matches) return navigator.share({ title: s.title, url }).catch(() => {}); await navigator.clipboard.writeText(url); say(t("copied")); }), tip = el("p.tip", {}, t("tap")); send.hidden = s.sample || !s.notes.length; tip.hidden = s.sample || s.notes.length > 0;
-  show(el("h1", {}, s.title), el("div.bar", {}, el("label.bar", {}, t("readin"), pick)), tip, el("div.story", { lang: s.language }, s.lines.map((_, i) => [lines[i], slots[i]])), el("h2", {}, t("end")), s.url && el("p.soft", {}, el("a", { href: s.url, rel: "noopener noreferrer", target: "_blank" }, t("from", { x: new URL(s.url).hostname.replace(/^www\./, "") }))), s.sample ? link(".go", "/", t("yourown")) : send, mine && twice(t("delstory"), async () => { await api(`/api/stories/${id}`, { method: "DELETE", headers: { "x-key": mine.key } }); store.set("stories", store.get("stories", []).filter((x) => x.id !== id)); go("/"); say(t("deleted")); }));
-  cleanup = () => { closeSheet(); halt(); watch.disconnect(); nearby.disconnect(); };
+  // The other parts come in by themselves: a short book at once, a long one as someone reads towards its end.
+  const end = el("h2", {}, t("end")), rest = el("p.soft", { role: "status" }), SHORT = 15; let busy = false, near = false, alive = true, misses = 0; const status = () => { end.hidden = s.left > 0; rest.hidden = !s.left; rest.textContent = `${t("more")} ${s.left > 1 ? t("left", { x: s.left }) : ""}`; }; status();
+  async function bring() {
+    if (busy) return; busy = true;
+    while (alive && s.left && (s.left <= SHORT || near)) {
+      let r; try { r = await api(`/api/stories/${id}/more`, { method: "POST" }); } catch (e) { if (!alive) return; if (++misses > 4) { tell(e); break; } await new Promise((ok) => setTimeout(ok, e.code === "too_fast" ? 15_000 : 4000)); continue; } if (!alive) return;
+      if (r.again) { const f = await api(`/api/stories/${id}`).catch(() => null); if (!alive) return; const p = f?.pages.find((x) => x.start === s.lines.length); if (p) r = { ...p, parts: p.parts.map((n) => n + p.start), left: f.left }; else if (++misses > 4) break; }
+      if (r.missed) body.append(el("p.soft", {}, t("missed"))); if (r.lines && r.start === s.lines.length) { s.lines.push(...r.lines); s.parts.push(...r.parts); body.append(...r.lines.flatMap((x, k) => draw(x, r.start + k))); r.parts.forEach((at) => { lines[at].dataset.part = at; if (inLang) nearby.observe(lines[at]); }); misses = 0; } s.left = r.left; status();
+      if (s.left > SHORT) { ahead.unobserve(rest); near = false; ahead.observe(rest); await new Promise((ok) => setTimeout(ok, 600)); }
+    } busy = false;
+  }
+  const ahead = new IntersectionObserver((seen) => { near = seen.at(-1).isIntersecting; if (near) bring(); }, { rootMargin: "0px 0px 2500px 0px" }); ahead.observe(rest); setTimeout(bring);
+  show(el("h1", {}, s.title), el("div.bar", {}, el("label.bar", {}, t("readin"), pick)), tip, body, rest, end, s.url && el("p.soft", {}, el("a", { href: s.url, rel: "noopener noreferrer", target: "_blank" }, t("from", { x: new URL(s.url).hostname.replace(/^www\./, "") }))), s.sample ? link(".go", "/", t("yourown")) : send, mine && twice(t("delstory"), async () => { await api(`/api/stories/${id}`, { method: "DELETE", headers: { "x-key": mine.key } }); store.set("stories", store.get("stories", []).filter((x) => x.id !== id)); go("/"); say(t("deleted")); }));
+  cleanup = () => { closeSheet(); halt(); watch.disconnect(); nearby.disconnect(); ahead.disconnect(); alive = false; };
 }
 
 function route() {

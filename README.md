@@ -7,7 +7,7 @@ Live: https://pakkam.gokuljawahar.workers.dev
 *Pakkam* is Tamil for "page". It also means "beside you". Made for the Read More Books track of the Sarvam Year-End Hackathon, December 2026.
 
 ## How it works
-1. Paste a link to a story. Pakkam brings in the text and leaves the menus and ads behind.
+1. Paste a link to a story. Pakkam brings in the text, leaves the menus and ads behind, and fetches the other chapters by itself. A link to a contents page works too.
 2. Tap a line and talk for up to 30 seconds.
 3. Send the link. As your friend reads, your voice starts by itself at your line.
 4. They can answer on the same line, read the story in 11 languages, or ask what a voice says.
@@ -17,6 +17,7 @@ There is no sign-up, summary or quiz.
 ## What Sarvam does
 | Job | Service |
 |---|---|
+| Checks that the next page really continues the same story | Sarvam 105B |
 | Translates the story, only as far as it's read | Sarvam 105B |
 | Writes down what a voice says | Saaras v4 |
 | Translates that message | Sarvam 105B |
@@ -24,7 +25,7 @@ There is no sign-up, summary or quiz.
 
 We tried the translation API first. In our tests it turned "I cried a lot at this part" into "I'm such a crybaby", so the 105B model does it.
 
-[`src/story.mjs`](src/story.mjs) finds the story in a web page with plain code, and leaves out text the page hides from readers. The 105B model then points out leftover adverts and notices. It can only remove lines, never write them.
+[`src/story.mjs`](src/story.mjs) finds the story in a web page with plain code, and leaves out text the page hides from readers.
 
 ## Good to know
 - It works with any public page. There is no list of sites. If the plain page has no story, a real browser (Cloudflare Browser Run, free plan, 10 minutes a day) opens it. If a site still refuses, or needs a login, Pakkam asks you to paste the text.

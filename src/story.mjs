@@ -21,6 +21,8 @@ const ENDS = /[.!?…।]["”’')\]*]*$/;
 /** Drops scraps before and after the story, such as "Font size:". A chapter name just before the first sentence stays. */
 function trim(lines) {
   let a = lines.findIndex((l) => ENDS.test(l)), b = lines.findLastIndex((l) => ENDS.test(l)) + 1; if (a < 0) return lines; if (a > 0 && lines[a - 1].length < 90 && !lines[a - 1].endsWith(":")) a--;
+  // A lone sentence under a row of scraps is the page's footer, not the story's end.
+  for (let i = b - 1; i > a + 2 && b - i < 25; i--) if (!ENDS.test(lines[i]) && !ENDS.test(lines[i - 1]) && !ENDS.test(lines[i - 2]) && lines.slice(i + 1, b).join("").length < 400) { b = i - 2; while (b > a && !ENDS.test(lines[b - 1])) b--; i = b; }
   const kept = lines.slice(a, b), size = (l) => l.join("").length; return size(kept) >= size(lines) * 0.6 ? kept : lines; // a poem may have no full stops at all
 }
 
@@ -31,9 +33,13 @@ function cut(line) {
   if (now.trim()) out.push(now.trim()); return out.flatMap((l) => (l.length <= LONG ? [l] : l.match(/.{1,600}(?:\s|$)|.{1,600}/gu).map((x) => x.trim())));
 }
 
-export function storyFrom(html) {
+export function titleOf(html) {
   const find = (re) => { const m = html.match(re); return m ? clean(m[1].replace(/<[^>]*>/g, " ")) : ""; };
-  const h1 = find(/<h1\b[^>]*>([\s\S]{1,400}?)<\/h1>/i), page = find(/<title\b[^>]*>([\s\S]{1,400}?)<\/title>/i), short = page.split(/\s+[|–—\-:»]\s+/)[0], shared = html.match(/<meta\b[^>]*property=["']og:title["'][^>]*>/i)?.[0].match(/content=(?:"([^"]*)"|'([^']*)')/i), title = (clean(shared?.[1] ?? shared?.[2] ?? "") || (h1 && h1.length < 120 && page.includes(h1) ? h1 : short || h1)).slice(0, 120);
+  const h1 = find(/<h1\b[^>]*>([\s\S]{1,400}?)<\/h1>/i), page = find(/<title\b[^>]*>([\s\S]{1,400}?)<\/title>/i), short = page.split(/\s+[|–—\-:»]\s+/)[0], shared = html.match(/<meta\b[^>]*property=["']og:title["'][^>]*>/i)?.[0].match(/content=(?:"([^"]*)"|'([^']*)')/i); return (clean(shared?.[1] ?? shared?.[2] ?? "").replace(/(.{3,})\s[-–—|]\s[^-–—|]+$/, "$1") || (h1 && h1.length < 120 && page.includes(h1) ? h1 : short || h1)).slice(0, 120);
+}
+
+export function storyFrom(html) {
+  const title = titleOf(html);
   const text = visible(html.replace(/<!--[\s\S]*?-->/g, " ").replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")).replace(/(<[a-z][a-z0-9]*)\s(?:"[^"]*"|'[^']*'|[^'">])*>/gi, "$1>").replace(/<(script|style|noscript|svg|nav|header|footer|aside|form|select|button|iframe|table|figure|template|head)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "\u0001")
     .replace(/\s+/g, " ").replace(/<br\s*\/?>\s*(?:<br\s*\/?>\s*)+/gi, "\u0001").replace(/<\/?(?:p|div|h[1-6]|li|ul|ol|section|article|main|blockquote|center|hr|pre|td|tr|body|dd|dt|dl)\b[^>]*>/gi, "\u0001").replace(/<a\b[^>]*>/gi, "\u0002").replace(/<\/a\s*>/gi, "\u0003").replace(/<sup\b[^>]*>[\s\S]{0,80}?<\/sup>/gi, "").replace(/<br\s*\/?>/gi, " ").replace(/<[^>]*>/g, "");
   const found = text.split("\u0001").map((b) => { const linked = [...b.matchAll(/\u0002([^\u0003]*)/g)].reduce((n, m) => n + m[1].length, 0), line = clean(b.replace(/[\u0002\u0003]/g, "")); return { line, menu: linked > line.length * 0.5 }; }).filter((b) => letters(b.line));
@@ -59,4 +65,38 @@ export const languageOf = (lines) => { const t = lines.join(" ").slice(0, 6000);
 export function safeUrl(input, own) {
   let u; const s = String(input ?? "").trim(); try { u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(s) ? s : `https://${s}`); } catch { return null; }
   const h = u.hostname.toLowerCase(); if (!/^https?:$/.test(u.protocol) || u.port || u.username || u.password || !/\.[a-z][a-z0-9-]+$/.test(h) || /\.(local|localhost|internal|lan|home|arpa)$/.test(h) || h === own) return null; return u;
+}
+
+/** Every link on a page to the same site, with its words. */
+function linksOf(html, base) {
+  const here = new URL(base), out = [];
+  for (const m of html.matchAll(/<(a|link)\b((?:"[^"]*"|'[^']*'|[^'">])*)>(?:([\s\S]{0,300}?)<\/a\s*>)?/gi)) {
+    const href = m[2].match(/(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i); if (!href) continue; let u; try { u = new URL(decode(href[1] ?? href[2] ?? href[3]).trim(), here); } catch { continue; }
+    u.hash = ""; if (u.host === here.host && /^https?:$/.test(u.protocol) && u.href !== here.href) out.push({ url: u.href, text: clean((m[3] ?? "").replace(/<[^>]*>/g, " ")), next: /rel\s*=\s*["']?[^"'>]*\bnext\b/i.test(m[2]) });
+  } return out;
+}
+/** An address split into its last small number and everything around it. Long numbers are article ids, not parts. */
+function numbered(url) {
+  const u = new URL(url), s = u.host + u.pathname.replace(/\/$/, "") + u.search, m = [...s.matchAll(/(?<!\d)\d{1,3}(?!\d)/g)].at(-1); if (!m || m.index < u.host.length) return { n: null, shape: s };
+  return { n: +m[0], shape: s.slice(0, m.index).replace(/[?&](?:page|paged|p|pg|part|chapter|ch)=$/i, "").replace(/[-_/]+(?:page[-_/]?)?$/i, "") + "#" + s.slice(m.index + m[0].length) };
+}
+const run = (found, from) => { const out = []; for (let n = from; found.has(n); n++) out.push(found.get(n)); return out; };
+const NEXT = /^[\s<«»›→>:]*(?:next|continue|தொடர்ச்சி|அடுத்த|अगला|अगली|आगे|അടുത്ത|తదుపరి|తరువాత|ಮುಂದಿನ|পরবর্তী|આગળ|ਅਗਲਾ|ପରବର୍ତ୍ତୀ)/i, CHAPTER = /chapter|part|book|episode|page|அத்தியாய|பகுதி|பாகம்|பக்க|अध्याय|भाग|അധ്യായ|ഭാഗം|అధ్యాయ|భాగ|ಅಧ್ಯಾಯ|ಭಾಗ|অধ্যায়|পর্ব/i;
+
+/** The pages that seem to carry this story on, in order. The caller still checks the first one. */
+export function following(html, url) {
+  const here = numbered(url), plain = new URL(url), bare = plain.host + plain.pathname.replace(/\/$/, "") + plain.search, links = linksOf(html, url), same = new Map(), first = new Map();
+  for (const l of links) { const x = numbered(l.url); if (x.n === null) continue; if (here.n !== null && x.shape === here.shape) same.set(x.n, l.url); if (x.shape.replace("#", "") === bare) first.set(x.n, l.url); }
+  const list = here.n !== null && same.has(here.n + 1) ? run(same, here.n + 1) : run(first, 2); if (list.length) return list;
+  const by = links.find((l) => (l.next || (NEXT.test(l.text) && l.text.length < 60)) && CHAPTER.test(decodeURIComponentSafe(l.url)) && CHAPTER.test(decodeURIComponentSafe(url))); return by ? [by.url] : [];
+}
+const decodeURIComponentSafe = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+
+/** The chapters listed on a contents page: links numbered 1, 2, 3 and so on. */
+export function contents(html, url) {
+  const dir = new URL(url), under = dir.host + dir.pathname.replace(/\/[^/]*\.[a-z]+$|\/$/i, ""), groups = new Map();
+  for (const l of linksOf(html, url)) { const x = numbered(l.url); if (x.n === null || !x.shape.startsWith(under)) continue; if (!groups.has(x.shape)) groups.set(x.shape, new Map()); if (!groups.get(x.shape).has(x.n)) groups.get(x.shape).set(x.n, l.url); }
+  // Volumes differ only by another number: ps_1_1 to ps_1_57, then ps_2_1 and so on.
+  const books = new Map(); for (const [shape, g] of [...groups].sort((x, y) => x[0].localeCompare(y[0], "en", { numeric: true }))) { const r = run(g, 1); if (r.length < 2) continue; const k = shape.replace(/\d+/g, "*"); books.set(k, [...(books.get(k) ?? []), ...r]); }
+  return [...books.values()].filter((r) => r.length >= 3).sort((x, y) => y.length - x.length)[0] ?? [];
 }

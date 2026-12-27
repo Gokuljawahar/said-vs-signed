@@ -1,7 +1,7 @@
 // The whole server: brings in a story from a link, keeps voices on its lines, and translates both when asked.
-import { languageOf, safeUrl, storyFrom, storyFromText } from "./story.mjs"; import { extras, hear, speak, translate, translateLines, TYPES, VOICES } from "./sarvam.mjs";
+import { contents, following, languageOf, safeUrl, storyFrom, storyFromText, titleOf } from "./story.mjs"; import { continues, hear, speak, translate, translateLines, TYPES, VOICES } from "./sarvam.mjs";
 
-const MAX = { page: 2_000_000, text: 300_000, sound: 1_500_000, notes: 200 }, PART = 2200;
+const MAX = { page: 2_000_000, text: 300_000, sound: 1_500_000, notes: 200, parts: 400, lines: 30_000 }, PART = 2200;
 class Refuse extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
 const secret = (n = 16) => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 const hash = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(s ?? ""))))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -17,21 +17,24 @@ async function bytes(source, max, strict = true) {
 
 /** Opens a public link. Every jump is checked again, so a link can't lead somewhere private. */
 async function openLink(web, browser, input, own) {
-  let url = safeUrl(input, own), found = null; if (!url) throw new Refuse(400, "bad_link"); const enough = (s) => s && s.lines.join("").length >= 250;
+  let url = safeUrl(input, own), found = null, list = [], title = ""; if (!url) throw new Refuse(400, "bad_link"); const enough = (s) => s && s.lines.join("").length >= 250;
   try {
     for (let hop = 0; hop < 5; hop++) {
       const r = await web(url.href, { redirect: "manual", headers: { "user-agent": "Mozilla/5.0 (compatible; PakkamReader/1.0)", accept: "text/html,text/plain;q=0.9" }, signal: AbortSignal.timeout(15_000) });
       if (r.status >= 300 && r.status < 400) { url = safeUrl(new URL(r.headers.get("location") ?? "", url).href, own); if (!url) throw new Refuse(422, "no_story"); continue; }
       const type = r.headers.get("content-type") ?? "text/html"; if (!r.ok || !/text\/(html|plain)|xhtml/i.test(type)) break;
       const raw = await bytes(r, MAX.page, false), name = type.match(/charset=["']?([\w-]+)/i)?.[1] ?? new TextDecoder("latin1").decode(raw.subarray(0, 2048)).match(/charset=["']?([\w-]+)/i)?.[1] ?? "utf-8";
-      let decoder; try { decoder = new TextDecoder(name); } catch { decoder = new TextDecoder(); } const text = decoder.decode(raw), story = /text\/plain/i.test(type) ? storyFromText(text) : storyFrom(text); if (enough(story)) return { ...story, url: url.href }; found = story; break;
+      let decoder; try { decoder = new TextDecoder(name); } catch { decoder = new TextDecoder(); } const text = decoder.decode(raw), plain = /text\/plain/i.test(type), story = plain ? storyFromText(text) : storyFrom(text); if (!plain) list = contents(text, url.href);
+      if (enough(story)) return { ...story, url: url.href, list, next: plain ? [] : following(text, url.href) }; if (list.length) return { title: titleOf(text), lines: story?.lines ?? [], url: url.href, list, next: [] }; found = story && { ...story, next: following(text, url.href) }; break;
     }
   } catch (e) { if (e.code === "no_story") throw e; if (!e.status) console.error("link", e.name); }
   // Many sites build their page with JavaScript, so nothing is there until a browser runs it. Slower, so it's the second try.
-  try { const seen = browser && storyFrom(await browser(url.href)); if (seen && (!found || seen.lines.join("").length > found.lines.join("").length)) found = seen; } catch (e) { console.error("browser", e.message); }
-  if (found) return { ...found, url: url.href };
+  try { const text = browser && await browser(url.href), seen = text && storyFrom(text); if (text) { list = contents(text, url.href); title = titleOf(text); } if (seen) seen.next = following(text, url.href); if (seen && (!found || seen.lines.join("").length > found.lines.join("").length)) found = seen; } catch (e) { console.error("browser", e.message); }
+  if (found || list.length) return { title, lines: [], next: [], ...found, list, url: url.href };
   throw new Refuse(422, "no_story");
 }
+/** A chapter's lines, with its name on top when only the page's title has it. */
+const named = ({ title, lines }, book) => (!title || title === book || (lines[0].length < 90 && !/[.!?…]/.test(lines[0].slice(-2))) ? lines : [title, ...lines]);
 /** Where each part of a story starts, so a long one is translated only as far as it's read. */
 function partsOf(lines) { const parts = []; let n = Infinity; lines.forEach((l, i) => { if (n + l.length > PART) { parts.push(i); n = 0; } n += l.length; }); return parts; }
 
@@ -47,34 +50,53 @@ export function createApp({ web, browser, ...sarvam }) {
   const noteOf = async (env, id) => { const n = await env.DB.prepare("SELECT * FROM notes WHERE id = ?").bind(id).first(); if (!n) throw new Refuse(404, "gone"); return n; };
   const language = (url) => { const to = url.searchParams.get("to"); if (!Object.hasOwn(VOICES, to)) throw new Refuse(400, "bad_language"); return to; };
 
-  /** A last look by Sarvam. It can only remove lines, never write them, and the story is kept as it is if anything goes wrong. */
-  async function tidy(env, lines) {
-    try { await spend(env, 5); const drop = new Set(await sarvam.extras(lines, env.SARVAM_API_KEY)), kept = lines.filter((_, i) => !drop.has(i)), size = (l) => l.join("").length; if (size(kept) >= size(lines) * 0.6) return kept; } catch (e) { console.error("tidy", e.code ?? e.message); }
-    return lines;
-  }
+  const size = (l) => l.join("").length;
+  const place = (env, id, start, lines) => env.DB.prepare("INSERT INTO pages (story, start, count, lines, parts) VALUES (?, ?, ?, ?, ?)").bind(id, start, lines.length, JSON.stringify(lines), JSON.stringify(partsOf(lines)));
+  const lengthOf = async (env, id) => (await env.DB.prepare("SELECT max(start + count) AS n FROM pages WHERE story = ?").bind(id).first())?.n ?? 0;
+
   async function add({ env, request, url }) {
     let b; try { b = JSON.parse(new TextDecoder().decode(await bytes(request, MAX.text))); } catch (e) { throw e.status ? e : new Refuse(400, "bad_link"); }
-    const story = typeof b?.text === "string" ? storyFromText(b.text) : await openLink(web, browser && ((u) => browser(env, u)), b?.url, url.hostname); if (!story) throw new Refuse(422, "no_story"); if (story.url) story.lines = await tidy(env, story.lines);
-    const id = secret(), key = secret(); await env.DB.prepare("INSERT INTO stories (id, title, url, language, lines, owner, made) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, story.title, story.url ?? null, languageOf(story.lines), JSON.stringify(story.lines), await hash(key), Date.now()).run();
+    const go = (link) => openLink(web, browser && ((u) => browser(env, u)), link, url.hostname); let story, waiting = [], checked = 0;
+    if (typeof b?.text === "string") story = storyFromText(b.text);
+    else { story = await go(b?.url); waiting = story.next;
+      // A contents page: the book is in the pages it lists.
+      if (story.list.length && size(story.lines) < 3000) { const first = await go(story.list[0]); waiting = story.list.slice(1); checked = 1; story = { ...first, lines: named(first, story.title), title: story.title || first.title, url: story.url }; } }
+    if (!story?.lines.length) throw new Refuse(422, "no_story");
+    const id = secret(), key = secret(); await env.DB.batch([env.DB.prepare("INSERT INTO stories (id, title, url, language, owner, made, waiting, checked) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(id, story.title, story.url ?? null, languageOf(story.lines), await hash(key), Date.now(), JSON.stringify(waiting.slice(0, MAX.parts)), checked), place(env, id, 0, story.lines)]);
     return json({ id, key, title: story.title }, 201);
   }
+  /** Brings in the next part. Called again and again while someone reads, so a long book never loads all at once. */
+  async function more({ env, id, url }) {
+    const start = await lengthOf(env, id), s = await storyOf(env, id), waiting = JSON.parse(s.waiting), link = waiting.shift(); if (!link) return json({ left: 0 }); // the length is read first, so two readers can't add one part twice
+    const save = (list, extra = []) => env.DB.batch([env.DB.prepare("UPDATE stories SET waiting = ?, checked = 1 WHERE id = ? AND waiting = ?").bind(JSON.stringify(list), id, s.waiting), ...extra]);
+    let page; try { page = await openLink(web, browser && ((u) => browser(env, u)), link, url.hostname); } catch { page = null; }
+    if (page && !s.checked) { // the first time, make sure these really are parts of one story
+      const first = await env.DB.prepare("SELECT lines FROM pages WHERE story = ? AND start = 0").bind(id).first(); let same = false; try { await spend(env, 5); same = await sarvam.continues({ title: s.title, url: s.url, lines: JSON.parse(first.lines) }, { ...page, url: link }, env.SARVAM_API_KEY); } catch (e) { console.error("continues", e.code ?? e.message); if (e.code) throw e; }
+      if (!same) { await save([]); return json({ left: 0 }); }
+    }
+    if (!page?.lines.length) { await save(waiting); return json({ left: waiting.length, missed: true }); }
+    const lines = named(page, s.title).slice(0, MAX.lines - start), list = start + lines.length >= MAX.lines ? [] : waiting.length ? waiting : page.next.filter((u) => u !== link);
+    try { await save(list, lines.length ? [place(env, id, start, lines)] : []); } catch { return json({ left: waiting.length + 1, again: true }); } // someone else reading brought in this part first
+    return json({ start, lines, parts: partsOf(lines).map((p) => p + start), left: list.length });
+  }
   async function read({ env, id }) {
-    const s = await storyOf(env, id), lines = JSON.parse(s.lines), { results } = await env.DB.prepare("SELECT id, line, name FROM notes WHERE story = ? ORDER BY line, made, rowid").bind(id).all();
-    return json({ title: s.title, url: s.url, language: s.language, sample: !!s.sample, lines, parts: partsOf(lines), notes: results });
+    const s = await storyOf(env, id), pages = (await env.DB.prepare("SELECT start, lines, parts FROM pages WHERE story = ? ORDER BY start").bind(id).all()).results, { results } = await env.DB.prepare("SELECT id, line, name FROM notes WHERE story = ? ORDER BY line, made, rowid").bind(id).all();
+    const rest = JSON.stringify({ title: s.title, url: s.url, language: s.language, sample: !!s.sample, left: JSON.parse(s.waiting).length, notes: results }); // the saved text is passed on as it is: a whole novel is too much to unpack here
+    return new Response(`${rest.slice(0, -1)},"pages":[${pages.map((p) => `{"start":${p.start},"lines":${p.lines},"parts":${p.parts}}`).join(",")}]}`, { headers: { "content-type": "application/json", "cache-control": "no-store" } });
   }
   async function leave({ env, id, request, url }) {
     const s = await storyOf(env, id); if (s.sample) throw new Refuse(403, "sample");
     const line = Number(url.searchParams.get("line")), name = (url.searchParams.get("name") ?? "").trim(), type = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
-    if (!Number.isInteger(line) || line < 0 || line >= JSON.parse(s.lines).length) throw new Refuse(400, "bad_line"); if (!name || name.length > 40) throw new Refuse(400, "bad_name"); if (!Object.hasOwn(TYPES, type)) throw new Refuse(400, "bad_sound");
+    if (!Number.isInteger(line) || line < 0 || line >= (await lengthOf(env, id))) throw new Refuse(400, "bad_line"); if (!name || name.length > 40) throw new Refuse(400, "bad_name"); if (!Object.hasOwn(TYPES, type)) throw new Refuse(400, "bad_sound");
     if ((await env.DB.prepare("SELECT count(*) AS n FROM notes WHERE story = ?").bind(id).first()).n >= MAX.notes) throw new Refuse(409, "full");
     const sound = await bytes(request, MAX.sound), note = secret(), key = secret(); await env.DB.prepare("INSERT INTO notes (id, story, line, name, type, sound, owner, made) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(note, id, line, name, type, sound, await hash(key), Date.now()).run();
     return json({ id: note, key, line, name }, 201);
   }
   async function storyIn({ env, id, url }) {
-    const to = language(url), s = await storyOf(env, id), lines = JSON.parse(s.lines), parts = partsOf(lines), part = Number(url.searchParams.get("part")), from = parts[part]; if (from === undefined) throw new Refuse(404, "gone");
-    const old = await env.DB.prepare("SELECT lines FROM story_translations WHERE story = ? AND language = ? AND part = ?").bind(id, to, part).first(); if (old) return json({ from, lines: JSON.parse(old.lines) });
-    await spend(env, 10); const out = await sarvam.translateLines(lines.slice(from, parts[part + 1]), to, env.SARVAM_API_KEY);
-    await env.DB.prepare("INSERT OR REPLACE INTO story_translations (story, language, part, lines) VALUES (?, ?, ?, ?)").bind(id, to, part, JSON.stringify(out)).run(); return json({ from, lines: out });
+    const to = language(url), from = Number(url.searchParams.get("part")); await storyOf(env, id); const page = Number.isInteger(from) && await env.DB.prepare("SELECT * FROM pages WHERE story = ? AND start <= ? ORDER BY start DESC LIMIT 1").bind(id, from).first(), parts = page ? JSON.parse(page.parts) : [], at = parts.indexOf(from - page?.start); if (at < 0) throw new Refuse(404, "gone");
+    const old = await env.DB.prepare("SELECT lines FROM story_translations WHERE story = ? AND language = ? AND part = ?").bind(id, to, from).first(); if (old) return json({ from, lines: JSON.parse(old.lines) });
+    await spend(env, 10); const out = await sarvam.translateLines(JSON.parse(page.lines).slice(parts[at], parts[at + 1]), to, env.SARVAM_API_KEY);
+    await env.DB.prepare("INSERT OR REPLACE INTO story_translations (story, language, part, lines) VALUES (?, ?, ?, ?)").bind(id, to, from, JSON.stringify(out)).run(); return json({ from, lines: out });
   }
   const kept = (env, note, to) => env.DB.prepare("SELECT * FROM note_translations WHERE note = ? AND language = ?").bind(note, to).first();
   async function noteIn({ env, id, url }) {
@@ -89,11 +111,11 @@ export function createApp({ web, browser, ...sarvam }) {
   }
   async function dropStory({ env, id, request }) {
     const s = await storyOf(env, id); if (s.sample || (await hash(request.headers.get("x-key"))) !== s.owner) throw new Refuse(403, "not_yours");
-    await env.DB.batch(["DELETE FROM note_translations WHERE note IN (SELECT id FROM notes WHERE story = ?)", "DELETE FROM story_translations WHERE story = ?", "DELETE FROM notes WHERE story = ?", "DELETE FROM stories WHERE id = ?"].map((q) => env.DB.prepare(q).bind(id))); return json({ deleted: true });
+    await env.DB.batch(["DELETE FROM note_translations WHERE note IN (SELECT id FROM notes WHERE story = ?)", "DELETE FROM story_translations WHERE story = ?", "DELETE FROM notes WHERE story = ?", "DELETE FROM pages WHERE story = ?", "DELETE FROM stories WHERE id = ?"].map((q) => env.DB.prepare(q).bind(id))); return json({ deleted: true });
   }
 
   const at = (path) => RegExp(`^/api/${path.replace(":id", "([A-Za-z0-9_-]{4,40})")}$`), ROUTES = [
-    ["POST", at("stories"), add, "slow"], ["GET", at("stories/:id"), read], ["DELETE", at("stories/:id"), dropStory], ["POST", at("stories/:id/notes"), leave, "slow"], ["POST", at("stories/:id/translation"), storyIn, "slow"],
+    ["POST", at("stories"), add, "slow"], ["GET", at("stories/:id"), read], ["DELETE", at("stories/:id"), dropStory], ["POST", at("stories/:id/notes"), leave, "slow"], ["POST", at("stories/:id/more"), more, "slow"], ["POST", at("stories/:id/translation"), storyIn, "slow"],
     ["GET", at("notes/:id/sound"), async ({ env, id }) => { const n = await noteOf(env, id); return play(n.sound, n.type); }], ["POST", at("notes/:id/translation"), noteIn, "slow"],
     ["GET", at("notes/:id/translation-sound"), async ({ env, id, url }) => { const t = await kept(env, id, language(url)); if (!t?.sound) throw new Refuse(404, "gone"); return play(t.sound, "audio/mpeg"); }], ["DELETE", at("notes/:id"), dropNote]];
   return { async fetch(request, env) {
@@ -114,4 +136,4 @@ async function browser(env, url) {
   for (let i = 0; !r.ok && i < (r.status === 429 ? 3 : 1); i++) { await r.body?.cancel(); await new Promise((ok) => setTimeout(ok, Math.min(Number(r.headers.get("retry-after")) || (r.status === 429 ? 5 : 2), 10) * 1000)); r = await open(); } // the free plan opens only a few at once
   if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 120)}`); const t = await r.text(); if (!t.startsWith("{")) return t.slice(0, MAX.page); const d = JSON.parse(t); return String(d.result ?? "").slice(0, MAX.page);
 }
-export default createApp({ web: (u, o) => fetch(u, o), browser, extras, hear, translate, translateLines, speak });
+export default createApp({ web: (u, o) => fetch(u, o), browser, continues, hear, translate, translateLines, speak });
