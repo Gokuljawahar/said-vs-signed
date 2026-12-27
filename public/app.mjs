@@ -1,19 +1,20 @@
 import { LANGUAGES, WORDS } from "/words.mjs"; import qrcode from "/qrcode.mjs";
 const SAMPLE = "alice-sample", LIMIT = 30, main = document.getElementById("main"), say = (t = "") => (document.getElementById("say").textContent = t);
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window: the page still works */ } } };
-let lang = store.get("lang", navigator.language?.startsWith("ta") ? "ta" : "en"), cleanup = () => {};
+let lang = store.get("lang", navigator.language?.startsWith("ta") ? "ta" : "en"), cleanup = () => {}, visit = 0;
 const t = (k, v = {}) => WORDS[lang][k].replace(/\{(\w)\}/g, (_, x) => v[x] ?? ""), oops = (e) => WORDS[lang].e[e.code] ?? WORDS[lang].e.other, fail = (code) => Object.assign(new Error(code), { code });
 
+const tell = (e) => e.code !== "moved" && say(oops(e));
 /** Builds an element. Text always goes in as text, so a name can never become code. */
 function el(tag, props = {}, ...kids) {
   const [name, ...cls] = tag.split("."), n = document.createElement(name); if (cls.length) n.className = cls.join(" ");
   for (const [k, v] of Object.entries(props)) if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else if (k in n && k !== "list") n[k] = v; else n.setAttribute(k, v);
   n.append(...kids.filter((k) => k != null && k !== false)); return n;
 }
-const show = (...kids) => { cleanup(); cleanup = () => {}; say(); main.className = ""; main.replaceChildren(...kids.filter((k) => k != null && k !== false)); scrollTo(0, 0); main.focus({ preventScroll: true }); };
+const show = (...kids) => { visit++; cleanup(); cleanup = () => {}; say(); main.className = ""; main.replaceChildren(...kids.filter((k) => k != null && k !== false)); scrollTo(0, 0); main.focus({ preventScroll: true }); };
 async function api(path, options = {}) { let r; try { r = await fetch(path, options); } catch { throw fail("offline"); } const d = await r.json().catch(() => ({})); if (!r.ok) throw fail(d.error ?? "other"); return d; }
 /** Runs one action at a time from a button, and says what went wrong. */
-const act = (run) => async (e) => { const b = e.currentTarget; if (b.classList.contains("busy")) return; b.classList.add("busy"); try { await run(b); } catch (x) { if (!x.code) console.error(x); say(oops(x)); } finally { b.classList.remove("busy"); } };
+const act = (run) => async (e) => { const b = e.currentTarget; if (b.classList.contains("busy")) return; b.classList.add("busy"); try { await run(b); } catch (x) { if (!x.code) console.error(x); tell(x); } finally { b.classList.remove("busy"); } };
 const go = (path) => { history.pushState(null, "", path); route(); };
 const link = (cls, path, text) => el(`a${cls}`, { href: path, onclick: (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); go(path); } }, text);
 const languages = (value) => LANGUAGES.map(([v, n]) => el("option", { value: v, selected: v === value }, n));
@@ -28,7 +29,7 @@ function home() {
 function start() {
   const title = el("input", { required: true, maxLength: 120, autocomplete: "off" }), name = el("input", { required: true, maxLength: 40, autocomplete: "given-name", value: store.get("name", "") }), language = el("select", {}, ...languages(lang === "ta" ? "ta-IN" : "en-IN")), button = el("button.go", { type: "submit" }, t("make"));
   show(el("h1", {}, t("newh")), el("form", { onsubmit: async (e) => { e.preventDefault(); if (button.disabled) return; button.disabled = true;
-    try { const b = await api("/api/books", { method: "POST", body: JSON.stringify({ title: title.value, name: name.value, language: language.value }) }); store.set("name", name.value.trim()); store.set("books", [{ id: b.id, key: b.key, title: title.value.trim() }, ...store.get("books", [])]); go(`/b/${b.id}`); } catch (x) { say(oops(x)); button.disabled = false; } } },
+    try { const b = await api("/api/books", { method: "POST", body: JSON.stringify({ title: title.value, name: name.value, language: language.value }) }); store.set("name", name.value.trim()); store.set("books", [{ id: b.id, key: b.key, title: title.value.trim() }, ...store.get("books", [])]); go(`/b/${b.id}`); } catch (x) { tell(x); button.disabled = false; } } },
     el("label.field", {}, t("title"), title), el("label.field", {}, t("name"), name), el("label.field", {}, t("blang"), language), button));
 }
 
@@ -45,12 +46,14 @@ async function shrink(file) {
 }
 const look = async (id, blob) => api(`/api/books/${id}/photo`, { method: "POST", headers: { "content-type": "image/jpeg" }, body: blob });
 function camera(id, book, cls = "go", words = "shoot") {
-  const text = document.createTextNode(t(words)), input = el("input", { type: "file", accept: "image/*", capture: "environment", onchange: async () => { const f = input.files[0]; if (!f) return; text.data = t("reading"); label.classList.add("busy"); say(); try { result(id, book, await look(id, await shrink(f))); } catch (x) { say(oops(x)); } finally { text.data = t(words); label.classList.remove("busy"); input.value = ""; } } }), label = el(`label.${cls}`, {}, text, input);
+  const text = document.createTextNode(t(words)), input = el("input", { type: "file", accept: "image/*", capture: "environment", onchange: async () => { const f = input.files[0]; if (!f) return; text.data = t("reading"); label.classList.add("busy"); say(); try { result(id, book, await during(shrink(f).then((x) => look(id, x)))); } catch (x) { tell(x); } finally { text.data = t(words); label.classList.remove("busy"); input.value = ""; } } }), label = el(`label.${cls}`, {}, text, input);
   return label;
 }
 
+/** Waits for the server, unless the person has already moved to another screen: a late answer must not replace it. */
+async function during(work) { const now = visit, d = await work; if (now !== visit) throw fail("moved"); return d; }
 async function open(id) {
-  const b = await api(`/api/books/${id}`), n = b.numbers.length, mine = store.get("books", []).find((x) => x.id === id);
+  const b = await during(api(`/api/books/${id}`)), n = b.numbers.length, mine = store.get("books", []).find((x) => x.id === id);
   show(el("div.stack", {}, el("h1", {}, b.title), el("p.soft", {}, t("from", { x: b.starter }))), n > 0 && edge(b.numbers), el("div", {}, el("h2", {}, n === 0 ? t("none") : n === 1 ? t("one") : t("many", { x: n })), el("p", {}, t(n ? "findhelp" : "nonehelp"))), camera(id, b), el("p.soft", {}, t("photonote")),
     n > 0 && !b.sample && link(".alt", `/b/${id}/card`, t("give")), mine && twice(t("delbook"), async () => { await api(`/api/books/${id}`, { method: "DELETE", headers: { "x-key": mine.key } }); store.set("books", store.get("books", []).filter((x) => x.id !== id)); go("/"); say(t("deleted")); }));
 }
@@ -89,18 +92,18 @@ function leave(id, book, r) {
   keep.addEventListener("click", act(async () => {
     const n = Number(number.value.trim()); if (!Number.isInteger(n) || n < 1) { number.focus(); throw fail("number"); } if (!name.value.trim()) { name.focus(); return; }
     keep.textContent = t("saving"); try { const v = await api(`/api/books/${id}/voices?${new URLSearchParams({ page: r.page, number: n, name: name.value.trim() })}`, { method: "POST", headers: { "content-type": blob.type }, body: blob }); store.set("name", name.value.trim()); store.set("voices", { ...store.get("voices", {}), [v.open]: v.key }); await open(id); say(t("kept", { x: n })); } finally { keep.textContent = t("keep"); } }));
-  show(el("h1", {}, t("here")), el("label.field.short", {}, t("number"), number), el("label.field", {}, t("nameh"), name), left, rec, audio, keep, el("p.note", {}, t("who")), el("button.quiet", { type: "button", onclick: () => open(id).catch((x) => say(oops(x))) }, t("back")));
+  show(el("h1", {}, t("here")), el("label.field.short", {}, t("number"), number), el("label.field", {}, t("nameh"), name), left, rec, audio, keep, el("p.note", {}, t("who")), el("button.quiet", { type: "button", onclick: () => open(id).catch((x) => tell(x)) }, t("back")));
   cleanup = () => { gone = true; if (recorder?.state === "recording") recorder.stop(); quiet(); };
 }
 
 const qr = (text) => { const q = qrcode(0, "M"); q.addData(text); q.make(); return el("img.qr", { src: q.createDataURL(8, 0), alt: "QR code" }); };
 async function card(id) {
-  const b = await api(`/api/books/${id}`), url = `${location.origin}/b/${id}`;
+  const b = await during(api(`/api/books/${id}`)), url = `${location.origin}/b/${id}`;
   show(el("div.corners.card", {}, el("h2", {}, t("cardh")), qr(url), el("p", {}, t("card1")), el("p", {}, t("card2", { x: b.starter }))), el("p.noprint", {}, t("cardhelp")), el("button.go.noprint", { type: "button", onclick: act(async () => { if (navigator.share) return navigator.share({ title: b.title, url }).catch(() => {}); await navigator.clipboard.writeText(url); say(t("copied")); }) }, t("share")), el("button.alt.noprint", { type: "button", onclick: () => print() }, t("print")), el("div.noprint", {}, link(".alt", `/b/${id}`, t("back"))));
 }
 
 async function sample() {
-  const book = await api(`/api/books/${SAMPLE}`), use = (file) => act(async (b) => { const was = b.textContent; b.textContent = t("reading"); try { result(SAMPLE, book, await look(SAMPLE, await (await fetch(file)).blob())); } finally { b.textContent = was; } });
+  const book = await during(api(`/api/books/${SAMPLE}`)), use = (file) => act(async (b) => { const was = b.textContent; b.textContent = t("reading"); try { result(SAMPLE, book, await during(fetch(file).then((x) => x.blob()).then((x) => look(SAMPLE, x)))); } finally { b.textContent = was; } });
   show(el("div.try", {}, el("img.sheet", { src: "/sample/page-7.jpg", width: 1000, height: 1400, alt: "A page of Alice's Adventures in Wonderland" }), el("div.stack", {}, el("h1", {}, t("tryh")), el("div.stack.desk", {}, el("p", {}, t("trydesk")), qr(`${location.origin}/b/${SAMPLE}`)), el("p", {}, t("tryone")), el("button.go", { type: "button", onclick: use("/sample/page-7.jpg") }, t("tryright")), el("button.alt", { type: "button", onclick: use("/sample/page-19.jpg") }, t("trywrong")), el("p.soft", {}, t("photonote")))));
   main.className = "wide";
 }
@@ -108,7 +111,7 @@ async function sample() {
 function route() {
   document.documentElement.lang = lang; document.getElementById("lang").textContent = t("other"); const p = location.pathname, m = p.match(/^\/b\/([\w-]{4,40})(\/card)?\/?$/);
   const page = p === "/new" ? start : p === "/try" ? sample : m ? () => (m[2] ? card(m[1]) : open(m[1])) : home;
-  Promise.resolve().then(page).catch((x) => { if (!x.code) console.error(x); show(el("h1", {}, oops(x)), link(".alt", "/", t("start"))); });
+  visit++; Promise.resolve().then(page).catch((x) => { if (x.code === "moved") return; if (!x.code) console.error(x); show(el("h1", {}, oops(x)), link(".alt", "/", t("start"))); });
 }
 document.getElementById("home").addEventListener("click", (e) => { e.preventDefault(); go("/"); });
 document.getElementById("lang").addEventListener("click", () => { lang = lang === "en" ? "ta" : "en"; store.set("lang", lang); route(); });
